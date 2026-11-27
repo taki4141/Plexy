@@ -249,6 +249,7 @@ ol.steps li::before{content:counter(s);width:26px;height:26px;border-radius:50%;
 .setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-weight:600;font-size:15px}
 .setrow:last-child{border-bottom:0}
 .setrow small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
+.pseg{margin:16px 0 4px;position:sticky;top:calc(var(--safe-t) + 8px);z-index:5;background:var(--panel)}
 .setrow .seg{flex:none}
 .setrow .seg button{min-width:56px}
 .setrow select{width:auto;min-width:96px}
@@ -834,6 +835,7 @@ function insights(){
 function render(){
   document.querySelectorAll('[data-a=tab]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   document.documentElement.dataset.theme = S.theme || 'dark';
+  document.querySelector('.iconbtn.ai').style.display = aiOn() ? '' : 'none'; // shortcut: AI server isn't deployed, so hide its entry points until a passcode is set
   const fab = $('#fab'); fab.classList.toggle('live', !!S.active);
   fab.innerHTML = S.active ? '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5l12 7.5-12 7.5z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   const v = {today:vToday, week:vWeek, progress:vProgress, library:vLibrary, settings:vSettings, ask:vAsk}[tab];
@@ -848,6 +850,7 @@ function render(){
   keepAwake();
 }
 
+let pSeg = 'overview'; // Progress sub-tab
 let allIns = false; // Progress shows the 3 most useful insights until expanded
 let selDay = null; // day picked on the Today strip (0 = Mon); null = today
 function weekDots(sel){
@@ -976,15 +979,15 @@ function vWorkout(){
 function vWeek(){
   const opts = id => `<option value="">Rest</option><option value="soccer" ${id === 'soccer' ? 'selected' : ''}>Soccer practice</option>` + S.routines.map(r => `<option value="${r.id}" ${r.id === id ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
   const today = dow(new Date());
-  return `<div class="eyebrow">Weekly plan</div><h1>Your <em>week</em></h1><p class="lede">Pick a routine for each day. Rest days count too.</p>
-  <div class="card">${DAYS_FULL.map((d, i) => `<div class="list-item"><div class="grow" style="font-weight:${i === today ? 700 : 500}">${d}${i === today ? ' <span class="pill">Today</span>' : ''}</div>
-    <div style="width:52%"><select data-ch="day" data-i="${i}">${opts(S.week[i])}</select></div></div>`).join('')}</div>
+  return `<div class="eyebrow">Weekly plan</div><h1>Your <em>week</em></h1><p class="lede">What's next, your schedule and your routines.</p>
   <h2>Coming up</h2><div class="card">${[1, 2, 3, 4, 5, 6, 7].map(k => { const day = addDays(new Date(), k), w = S.week[dow(day)], r = S.routines.find(x => x.id === w);
     const label = `${day.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'})}`;
     if (!r) return `<div class="list-item"><div class="grow">${label}</div><span class="muted small">${w === 'soccer' ? '⚽ Soccer' : 'Rest'}</span></div>`;
     return `<details class="up-day"><summary class="list-item tap">${sq(routineGroup(r.name))}<div class="grow"><b>${esc(r.name)}</b><div class="muted small">${label}</div></div><span class="muted small">${r.items.filter(it => upBy(it.w ?? null, target(it).w)).length || ''}${r.items.some(it => upBy(it.w ?? null, target(it).w)) ? ' ▲' : ''}</span><span class="chev">›</span></summary>
       ${r.items.map(it => `<div class="list-item small" style="padding-left:12px"><div class="grow">${esc(nm(it))}</div><span class="muted">${it.sets} × ${targetTxt(it)}</span></div>`).join('')}</details>`; }).join('')}
     <p class="note" style="margin-top:8px">Weights update on their own: hit the top of the rep range on every set and the next session goes up. ▲ = heavier than where you started.</p></div>
+  <h2>Schedule</h2><div class="card">${DAYS_FULL.map((d, i) => `<div class="list-item"><div class="grow" style="font-weight:${i === today ? 700 : 500}">${d}${i === today ? ' <span class="pill">Today</span>' : ''}</div>
+    <div style="width:52%"><select data-ch="day" data-i="${i}">${opts(S.week[i])}</select></div></div>`).join('')}</div>
   <h2>Routines</h2>
   ${S.routines.map(r => `<div class="card tap" data-a="editRoutine" data-id="${r.id}"><div class="row between">${sq(routineGroup(r.name))}<div class="grow"><h3>${esc(r.name)}</h3>
     <p class="muted small">${r.items.length} exercise${r.items.length === 1 ? '' : 's'} · ${S.week.map((w, i) => w === r.id ? DAYS[i] : '').filter(Boolean).join(', ') || 'not scheduled'}</p></div><span class="section-link">Edit →</span></div></div>`).join('')}
@@ -1013,28 +1016,32 @@ function vProgress(){
   const tw = weekRecap(0), lw = weekRecap(1);
   const wkLabel = d0 => { const m0 = iso(monday(new Date())); return d0 === m0 ? 'This week' : d0 === iso(addDays(monday(new Date()), -7)) ? 'Last week' : 'Week of ' + new Date(d0 + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
   const groups = []; for (const x of [...S.sessions].reverse().slice(0, 60)){ const k = iso(monday(new Date(x.date + 'T12:00'))); if (!groups.length || groups[groups.length - 1].k !== k) groups.push({k, list:[]}); groups[groups.length - 1].list.push(x); }
-  return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">Every lift compared with last time, in plain words.</p>
+  return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">How your training is going, lift by lift.</p>
+  <div class="seg pseg">${[['overview', 'Overview'], ['lifts', 'Lifts'], ['history', 'History']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
+  ${pSeg === 'overview' ? `
   ${tw || lw ? `<div style="margin-top:18px">${tw ? recapCard(tw, 'This week so far') : ''}${lw ? recapCard(lw, 'Last week') : ''}</div>` : ''}
-  ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : aiOn() ? '' : `<div class="card insight ai-card"><span class="tag">AI coach ✨</span><p class="small">Turn on the AI coach in Settings for a weekly recap and answers about your training.</p></div>`}
-  ${weightsCard()}
-  ${(() => { const c2 = calendarHTML(); return `<h2>Last 12 weeks</h2><div class="card">${c2.html}<div class="row between small muted" style="margin-top:10px"><span><i class="lg lift"></i>Lifting <i class="lg soccer"></i>Soccer</span><span>${c2.n} active days</span></div><p class="small muted" style="margin-top:6px">Tap a colored day to see what you did.</p></div>`; })()}
+  ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : ''}
   <h2>Insights</h2>${ins.length ? [...ins].sort((a, b) => (a.k === 'good') - (b.k === 'good')).slice(0, allIns ? 99 : 3).map(x => `<div class="card insight ${x.k}"><span class="tag">${x.tag || (x.k === 'good' ? 'Went up' : x.k === 'warn' ? 'Stalled' : 'Next step')}</span><h3>${esc(x.h)}</h3><p>${esc(x.t)}</p></div>`).join('') + (ins.length > 3 ? `<button class="full btn-ghost" data-a="allIns">${allIns ? 'Show fewer' : `Show all ${ins.length} insights`}</button>` : '') : '<p class="muted">Nothing yet. Log a couple of workouts and this fills in.</p>'}
   <h2>Sets per muscle</h2><div class="card bars">${muscles.length ? muscles.map(mu => { const n = ws[mu] || 0;
     return `<div class="b"><div class="row between small"><span style="text-transform:capitalize">${esc(mu)}</span><span class="${n >= 10 ? 'up' : 'muted'}">${r1(n)} sets</span></div>
     <div class="track"><div class="zone" style="left:${10 / 24 * 100}%;width:${10 / 24 * 100}%"></div><div class="fill ${n >= 10 ? 'ok' : ''}" style="width:${Math.min(100, n / 24 * 100)}%"></div></div></div>`; }).join('')
     + '<p class="note" style="margin-top:8px">Shaded zone = 10 to 20 hard sets a week, the range research links to better growth. Sets that hit a muscle indirectly count as half (Pelland 2024).</p>' : '<p class="muted">No sets yet this week.</p>'}</div>
-  <h2>Body weight</h2><div class="card">
-    <div class="row"><input id="bwIn" inputmode="decimal" placeholder="Today's weight (${U()})" value=""><button class="btn-sm" style="min-height:48px" data-a="logBw">Log</button></div>
-    ${S.bw.length ? `<div class="row between small" style="margin:12px 0 4px"><span class="muted">Latest</span><b>${fmtW(S.bw[S.bw.length - 1].kg)} ${U()} · ${esc(niceDate(S.bw[S.bw.length - 1].date))}</b></div>${chart(S.bw.map(b => ({date:b.date, e1:b.kg})), 320, 110, 'Body weight trend')}` : '<p class="muted small" style="margin-top:10px">Weigh in once or twice a week, same time of day. The trend matters more than any single day.</p>'}</div>
+  <h2>Consistency</h2><div class="card"><div class="row between"><span><b style="font-size:30px;font-weight:800;letter-spacing:-.04em">${c.streak}</b> ${c.planned ? `week streak` : 'No days planned'}</span><span class="muted small">${c.planned} planned / week</span></div>
+    <div class="weeks">${c.weeks.map((n, k) => `<div class="${c.planned && n >= c.planned ? 'met' : ''} ${k === 7 ? 'now' : ''}" style="height:${Math.max(4, n / maxW * 100)}%" title="${n} workouts"></div>`).join('')}</div>
+    <div class="row between small muted" style="margin-top:4px"><span>8 weeks ago</span><span>This week</span></div></div>
   ${(() => { const lw2 = loadWeeks(), mx = Math.max(1, ...lw2), sp = loadSpike(), rated = S.sessions.filter(x => x.rpe).length;
     return `<h2>Training load</h2><div class="card"><div class="row between"><span><b style="font-size:30px;font-weight:800;letter-spacing:-.04em">${lw2[7].toLocaleString()}</b> <span class="muted small">this week</span></span>${sp ? `<span class="arrow ${sp.ratio > 1.5 ? 'down' : sp.ratio < 0.8 ? 'flat' : 'up'}">${sp.ratio.toFixed(1)}× usual</span>` : ''}</div>
     <div class="weeks">${lw2.map((n, k) => `<div class="${k === 7 ? 'now' : n ? 'met' : ''}" style="height:${Math.max(4, n / mx * 100)}%" title="${n}"></div>`).join('')}</div>
     <p class="note" style="margin-top:10px">Load = effort (1–10) × minutes, for lifting and soccer (session-RPE method). ${rated ? 'Keep weekly jumps under about 1.5× your usual.' : 'Rate each workout and practice to fill this in.'}</p></div>`; })()}
-  <h2>Consistency</h2><div class="card"><div class="row between"><span><b style="font-size:30px;font-weight:800;letter-spacing:-.04em">${c.streak}</b> ${c.planned ? `week streak` : 'No days planned'}</span><span class="muted small">${c.planned} planned / week</span></div>
-    <div class="weeks">${c.weeks.map((n, k) => `<div class="${c.planned && n >= c.planned ? 'met' : ''} ${k === 7 ? 'now' : ''}" style="height:${Math.max(4, n / maxW * 100)}%" title="${n} workouts"></div>`).join('')}</div>
-    <div class="row between small muted" style="margin-top:4px"><span>8 weeks ago</span><span>This week</span></div></div>
+  ` : pSeg === 'lifts' ? `
+  ${weightsCard()}
   <h2>Your lifts</h2><div class="card">${lifts.length ? lifts.map(l => `<div class="list-item tap" data-a="demo" data-id="${esc(l.id)}">${sq(groupOf(l.last.it))}<div class="grow"><div style="font-weight:600">${esc(l.name)}</div>
     <div class="muted small">${l.last.top.w ? `${fmtW(l.last.top.w)} ${U()}` : 'BW'} × ${l.last.top.r} · ${esc(niceDate(l.last.date))}</div></div>${arrow(l.c)}</div>`).join('') : '<p class="muted">No lifts logged yet.</p>'}</div>
+  <h2>Body weight</h2><div class="card">
+    <div class="row"><input id="bwIn" inputmode="decimal" placeholder="Today's weight (${U()})" value=""><button class="btn-sm" style="min-height:48px" data-a="logBw">Log</button></div>
+    ${S.bw.length ? `<div class="row between small" style="margin:12px 0 4px"><span class="muted">Latest</span><b>${fmtW(S.bw[S.bw.length - 1].kg)} ${U()} · ${esc(niceDate(S.bw[S.bw.length - 1].date))}</b></div>${chart(S.bw.map(b => ({date:b.date, e1:b.kg})), 320, 110, 'Body weight trend')}` : '<p class="muted small" style="margin-top:10px">Weigh in once or twice a week, same time of day. The trend matters more than any single day.</p>'}</div>
+  ` : `
+  ${(() => { const c2 = calendarHTML(); return `<h2>Last 12 weeks</h2><div class="card">${c2.html}<div class="row between small muted" style="margin-top:10px"><span><i class="lg lift"></i>Lifting <i class="lg soccer"></i>Soccer</span><span>${c2.n} active days</span></div><p class="small muted" style="margin-top:6px">Tap a colored day to see what you did.</p></div>`; })()}
   <h2>History</h2>${groups.length ? groups.map(g => `<div class="day-head"><span>${wkLabel(g.k)}</span><span class="muted">${g.list.length} session${g.list.length === 1 ? '' : 's'}</span></div>
     <div class="card">${g.list.map(s => `<div class="list-item tap" data-a="summary" data-id="${s.id}">${sq(s.kind === 'soccer' ? 'soccer' : routineGroup(s.name))}<div class="grow"><div style="font-weight:600">${esc(s.name)}</div>
     <div class="muted small">${esc(niceDate(s.date))}${esc(planNote(s))} · ${s.kind === 'soccer' ? 'Practice' : `${s.items.length} exercises · ${s.items.reduce((n, it) => n + it.sets.filter(work).length, 0)} sets`}</div></div><span class="muted">›</span></div>`).join('')}</div>`).join('')
@@ -1042,6 +1049,7 @@ function vProgress(){
   <h2>Export</h2><div class="card"><p class="small muted" style="margin-bottom:10px">A one-page report of your lifts, soccer, body weight and coach recap. Save it, send it, or print it to PDF.</p>
     <div class="row"><button class="grow" data-a="report">Save report</button><button class="grow" data-a="reportPrint">Print / PDF</button></div>
     <button class="full btn-ghost" style="margin-top:8px" data-a="csv">All sets (.csv)</button></div>
+  `}
   <p class="note">These are training guidelines from published research, not medical advice. If you're injured or unsure, talk to a doctor or coach.</p>`;
 }
 
@@ -1081,10 +1089,6 @@ function vSettings(){
   <div class="setrow"><span>Units</span><div class="seg"><button class="${S.units === 'lb' ? 'on' : ''}" data-a="units" data-u="lb">lb</button><button class="${S.units === 'kg' ? 'on' : ''}" data-a="units" data-u="kg">kg</button></div></div>
   <div class="setrow"><span>Theme</span><div class="seg"><button class="${(S.theme || 'dark') === 'dark' ? 'on' : ''}" data-a="theme" data-v="dark">Dark</button><button class="${S.theme === 'light' ? 'on' : ''}" data-a="theme" data-v="light">Light</button></div></div>
   <div class="setrow"><span>Rest for big lifts<small>Raises and curls use up to 1:30</small></span><select data-ch="rest">${[45,60,90,120,150,180,240].map(s => `<option value="${s}" ${s === S.rest ? 'selected' : ''}>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</option>`).join('')}</select></div></div>
-  <h2>AI coach ✨</h2><div class="card">
-  <p class="small muted">Ask questions about your training and get a weekly recap and daily tip. Works like the Plexy spending tracker's Ask Plexy.</p>
-  ${aiOn() ? `<div class="row between" style="margin-top:10px"><span class="small"><span class="ready fresh" style="padding:4px 10px"><i></i>Connected</span></span><button class="btn-sm btn-danger" data-a="aiOff">Turn off</button></div>`
-    : `<label class="f">Passcode</label><div class="row"><input id="aiPassIn" type="password" autocomplete="current-password" placeholder="Your AI passcode"><button class="btn-sm btn-lime" style="min-height:48px" data-a="aiSave">Connect</button></div>`}</div>
   <h2>Account</h2><div class="card">${AUTH ? `
   <p class="small">Signed in as <b>${esc(AUTH.user)}</b>. Every change syncs to your account, so a new phone or a wiped browser gets it all back.</p>
   <p class="small muted" style="margin-top:6px">${syncErr ? `Not synced: ${esc(syncErr)}` : AUTH.synced ? 'Last synced ' + new Date(AUTH.synced).toLocaleString() : 'Not synced yet.'}</p>
@@ -1093,13 +1097,18 @@ function vSettings(){
   <label class="f">Username</label><input id="acUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. anis">
   <label class="f">Password</label><input id="acPass" type="password" autocomplete="current-password" placeholder="At least 8 characters">
   <div class="row" style="margin-top:10px"><button class="btn-sm btn-lime grow" style="min-height:48px" data-a="acUp">Create account</button><button class="btn-sm grow" style="min-height:48px" data-a="acIn">Sign in</button></div>`}</div>
+  ${aiOn() ? `  <h2>AI coach ✨</h2><div class="card">
+  <p class="small muted">Ask questions about your training and get a weekly recap and daily tip. Works like the Plexy spending tracker's Ask Plexy.</p>
+  ${aiOn() ? `<div class="row between" style="margin-top:10px"><span class="small"><span class="ready fresh" style="padding:4px 10px"><i></i>Connected</span></span><button class="btn-sm btn-danger" data-a="aiOff">Turn off</button></div>`
+    : `<label class="f">Passcode</label><div class="row"><input id="aiPassIn" type="password" autocomplete="current-password" placeholder="Your AI passcode"><button class="btn-sm btn-lime" style="min-height:48px" data-a="aiSave">Connect</button></div>`}</div>
+` : ''}
   <h2>Your data</h2><div class="card">
   <p class="small muted">${AUTH ? 'Saved on this device and in your account.' : 'Everything is stored on this device only.'} ${S.lastBackup ? 'Last backup: ' + new Date(S.lastBackup).toLocaleDateString() + '.' : 'No backup yet.'}</p>
   <button class="full" data-a="backup">Download backup (.json)</button>
   <button class="full" style="margin-top:8px" data-a="restore">Restore from backup</button>
   <button class="full" style="margin-top:8px" data-a="csv">Export all sets (.csv)</button>
   <button class="full" style="margin-top:8px" data-a="report">Progress report (.html)</button></div>
-  <h2>Install on iPhone</h2><div class="card small"><ol class="steps"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li>Tap <b>Add to Home Screen</b>, then Add.</li><li>Open Plexy Fit from the Home Screen from now on.</li></ol>
+  <h2>Install on iPhone</h2><div class="card small"><ol class="steps"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li><span>Tap <b>Add to Home Screen</b>, then Add.</span></li><li>Open Plexy Fit from the Home Screen from now on.</li></ol>
   <p class="muted">Installed apps keep their data. In a plain Safari tab, iOS can clear it after about 7 days of not opening it.</p></div>
   <h2>About</h2><div class="card small"><p>e1RM uses the Epley formula and skips sets over 12 reps. Treat it as a trend, not a promise.</p>
   <p class="muted">Training guidelines from published research, not medical advice. If you're injured or unsure, talk to a doctor or coach.</p></div>
@@ -1383,6 +1392,7 @@ const A = {
   demo: d => openModal({t:'demo', id:d.id, name:d.name, back: modal && modal.t !== 'demo' ? modal : null}),
   flip: () => { if (flipIv){ clearInterval(flipIv); flipIv = null; } else drawModal(); },
   summary: d => openModal({t:'summary', id:d.id, back: modal && modal.t === 'day' ? modal : null}),
+  pSeg: d => { pSeg = d.s; render(); scrollTo(0, 0); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
