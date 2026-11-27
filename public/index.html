@@ -276,10 +276,11 @@ textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px var(--p-soft)}
 .ready.sore i{background:var(--danger);box-shadow:0 0 0 3px rgba(248,113,113,.18)}
 .cal{display:grid;grid-template-rows:repeat(7,auto);grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
 .cal .ch{font-size:10px;color:var(--muted);text-align:center;line-height:1;align-self:center}
-.cal i{aspect-ratio:1;border-radius:5px;background:var(--panel2);display:block}
-.cal i.lift{background:var(--grad)} .cal i.soccer{background:var(--warn)}
-.cal i.both{background:linear-gradient(135deg,#a78bfa 50%,#fbbf24 50%)}
-.cal i.today{outline:2px solid var(--p2);outline-offset:1px} .cal i.future{opacity:.3}
+.cal i,.cal button{aspect-ratio:1;border-radius:5px;background:var(--panel2);display:block;padding:0;border:0;min-height:0;width:auto}
+.cal button{cursor:pointer}
+.cal .lift{background:var(--grad)} .cal .soccer{background:var(--warn)}
+.cal .both{background:linear-gradient(135deg,#a78bfa 50%,#fbbf24 50%)}
+.cal .today{outline:2px solid var(--p2);outline-offset:1px} .cal .future{opacity:.3}
 .lg{display:inline-block;width:9px;height:9px;border-radius:3px;margin:0 4px 0 8px;vertical-align:-1px}
 .lg:first-child{margin-left:0} .lg.lift{background:var(--grad)} .lg.soccer{background:var(--warn)}
 .iconbtn.ai{font-size:17px}
@@ -529,7 +530,8 @@ function calendarHTML(){
   for (let i = 0; i < 84; i++){
     const d = iso(addDays(start, i)), k = byDate[d]; if (k) n++;
     const cls = !k ? '' : k.has('lift') && k.has('soccer') ? 'both' : k.has('lift') ? 'lift' : 'soccer';
-    h += `<i class="${cls}${d === today ? ' today' : ''}${d > today ? ' future' : ''}" title="${d}"></i>`;
+    const c = `${cls}${d === today ? ' today' : ''}${d > today ? ' future' : ''}`;
+    h += k ? `<button class="${c}" data-a="calDay" data-d="${d}" aria-label="${niceDate(d)}: see workout"></button>` : `<i class="${c}"></i>`;
   }
   return {html: h + '</div>', n};
 }
@@ -831,6 +833,7 @@ function render(){
   keepAwake();
 }
 
+let allIns = false; // Progress shows the 3 most useful insights until expanded
 let selDay = null; // day picked on the Today strip (0 = Mon); null = today
 function weekDots(sel){
   const m0 = monday(new Date()), today = dow(new Date()), pm = planMatch(m0);
@@ -976,8 +979,8 @@ function vProgress(){
   return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">Every lift compared with last time, in plain words.</p>
   ${tw || lw ? `<div style="margin-top:18px">${tw ? recapCard(tw, 'This week so far') : ''}${lw ? recapCard(lw, 'Last week') : ''}</div>` : ''}
   ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : aiOn() ? '' : `<div class="card insight ai-card"><span class="tag">AI coach ✨</span><p class="small">Turn on the AI coach in Settings for a weekly recap and answers about your training.</p></div>`}
-  ${(() => { const c2 = calendarHTML(); return `<h2>Last 12 weeks</h2><div class="card">${c2.html}<div class="row between small muted" style="margin-top:10px"><span><i class="lg lift"></i>Lifting <i class="lg soccer"></i>Soccer</span><span>${c2.n} active days</span></div></div>`; })()}
-  <h2>Insights</h2>${ins.length ? ins.map(x => `<div class="card insight ${x.k}"><span class="tag">${x.tag || (x.k === 'good' ? 'Went up' : x.k === 'warn' ? 'Stalled' : 'Next step')}</span><h3>${esc(x.h)}</h3><p>${esc(x.t)}</p></div>`).join('') : '<p class="muted">Nothing yet. Log a couple of workouts and this fills in.</p>'}
+  ${(() => { const c2 = calendarHTML(); return `<h2>Last 12 weeks</h2><div class="card">${c2.html}<div class="row between small muted" style="margin-top:10px"><span><i class="lg lift"></i>Lifting <i class="lg soccer"></i>Soccer</span><span>${c2.n} active days</span></div><p class="small muted" style="margin-top:6px">Tap a colored day to see what you did.</p></div>`; })()}
+  <h2>Insights</h2>${ins.length ? [...ins].sort((a, b) => (a.k === 'good') - (b.k === 'good')).slice(0, allIns ? 99 : 3).map(x => `<div class="card insight ${x.k}"><span class="tag">${x.tag || (x.k === 'good' ? 'Went up' : x.k === 'warn' ? 'Stalled' : 'Next step')}</span><h3>${esc(x.h)}</h3><p>${esc(x.t)}</p></div>`).join('') + (ins.length > 3 ? `<button class="full btn-ghost" data-a="allIns">${allIns ? 'Show fewer' : `Show all ${ins.length} insights`}</button>` : '') : '<p class="muted">Nothing yet. Log a couple of workouts and this fills in.</p>'}
   <h2>Sets per muscle</h2><div class="card bars">${muscles.length ? muscles.map(mu => { const n = ws[mu] || 0;
     return `<div class="b"><div class="row between small"><span style="text-transform:capitalize">${esc(mu)}</span><span class="${n >= 10 ? 'up' : 'muted'}">${r1(n)} sets</span></div>
     <div class="track"><div class="zone" style="left:${10 / 24 * 100}%;width:${10 / 24 * 100}%"></div><div class="fill ${n >= 10 ? 'ok' : ''}" style="width:${Math.min(100, n / 24 * 100)}%"></div></div></div>`; }).join('')
@@ -1134,6 +1137,10 @@ function drawModal(){
       <p class="note">Effort × minutes gives your training load (session-RPE). It shows on Progress next to your lifting.</p>
       <div style="margin-top:14px"><button class="btn-primary btn-lime" data-a="saveSoccer">Save practice</button></div>`;
   }
+  if (modal.t === 'day'){
+    h = head(esc(niceDate(modal.date))) + `<div class="card">${S.sessions.filter(x => x.date === modal.date).map(s => `<div class="list-item tap" data-a="summary" data-id="${s.id}">${sq(s.kind === 'soccer' ? 'soccer' : routineGroup(s.name))}<div class="grow"><div style="font-weight:600">${esc(s.name)}</div>
+      <div class="muted small">${s.kind === 'soccer' ? `${s.mins || '–'} min practice` : `${s.items.length} exercises · ${s.items.reduce((n, it) => n + it.sets.filter(work).length, 0)} sets`}${esc(planNote(s))}</div></div><span class="muted">›</span></div>`).join('')}</div>`;
+  }
   if (modal.t === 'summary'){
     const s = S.sessions.find(x => x.id === modal.id); if (!s){ closeModal(); return; }
     if (s.kind === 'soccer'){
@@ -1159,7 +1166,7 @@ function drawModal(){
     if (modal.edit) s.items.forEach(it => { const wk = it.sets.filter(work); sets += wk.length; wk.forEach(x => vol += disp(x.w || 0) * x.r); });
     const mins = s.end ? Math.round((s.end - s.start) / 60000) : null;
     const ups = s.items.filter(it => (cmp(it, lastFor(it.exId, s.start)) || {}).dir > 0).length;
-    h = head(modal.fresh ? 'Workout done' : esc(s.name)) + `<p class="muted">${esc(s.name)} · ${esc(niceDate(s.date))}${esc(planNote(s))}${mins ? ` · ${mins} min` : ''}</p>
+    h = head(modal.fresh ? 'Workout done' : esc(s.name)) + `<p class="muted">${modal.fresh ? esc(s.name) + ' · ' : ''}${esc(niceDate(s.date))}${esc(planNote(s))}${mins ? ` · ${mins} min` : ''}</p>
       ${modal.edit ? `<label class="f">Date you did it</label><input type="date" data-in="sDate" data-id="${s.id}" value="${s.date}" max="${iso(new Date())}">` : ''}
       <div class="stats"><div class="stat"><span>Volume (${U()})</span><b data-count="${Math.round(vol)}" data-fmt="k">${Math.round(vol).toLocaleString()}</b></div>
         <div class="stat"><span>Sets</span><b data-count="${sets}">${sets}</b></div><div class="stat ${prs.length ? 'hot' : ''}"><span>PRs</span><b data-count="${prs.length}">${prs.length}</b></div></div>
@@ -1337,7 +1344,9 @@ const A = {
   discard: () => { if (confirm('Discard this workout? Nothing from it will be saved.')){ S.active = null; save(); render(); } },
   demo: d => openModal({t:'demo', id:d.id, name:d.name, back: modal && modal.t !== 'demo' ? modal : null}),
   flip: () => { if (flipIv){ clearInterval(flipIv); flipIv = null; } else drawModal(); },
-  summary: d => openModal({t:'summary', id:d.id}),
+  summary: d => openModal({t:'summary', id:d.id, back: modal && modal.t === 'day' ? modal : null}),
+  allIns: () => { allIns = !allIns; render(); },
+  calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
     toast(`Deleted ${gone.name}`, () => { S.sessions.splice(i, 0, gone); S.deleted = S.deleted.filter(z => z !== gone.id); save(); render(); }); },
   newRoutine: () => { const r = {id:uid(), name:'New routine', items:[]}; S.routines.push(r); save(); openModal({t:'routine', id:r.id}); },
