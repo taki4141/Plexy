@@ -97,6 +97,10 @@ input::placeholder{color:var(--muted);opacity:.7}
 label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font-weight:600}
 /* week dots */
 .dots{display:flex;gap:3px;margin:16px -4px 14px}
+.wknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px}
+.wknav div{text-align:center;display:flex;flex-direction:column;line-height:1.2} .wknav span{font-size:12px;color:var(--muted)}
+.wknav .btn-icon{font-size:22px;width:44px;height:44px} .wknav .btn-icon:disabled{opacity:.3}
+.pv{padding:12px 0;border-top:1px solid var(--line)} .pv:first-child{border-top:0}
 .dot{flex:1;min-width:0;text-align:center;font-size:11px;font-weight:700;color:var(--muted);background:none;border:1px solid transparent;border-radius:14px;padding:6px 0 5px;min-height:0;display:flex;flex-direction:column;align-items:center;gap:1px}
 .dot i{width:70%}
 .dot small{font-size:9.5px;font-weight:600;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -874,42 +878,49 @@ function render(){
 
 let pSeg = 'overview'; // Progress sub-tab
 let allIns = false; // Progress shows the 3 most useful insights until expanded
+let selWk = 0; // Today screen week offset (0 = this week, 1 = next week)
 let selDay = null; // day picked on the Today strip (0 = Mon); null = today
-function weekDots(sel){
-  const m0 = monday(new Date()), today = dow(new Date()), pm = planMatch(m0);
-  return `<div class="dots">${DAYS.map((d, i) => {
-    const x = pm[i], w = S.week[i], moved = x && sDow(x) !== i, missed = w && !x && i < today;
+function weekDots(sel, wk = 0){
+  const m0 = addDays(monday(new Date()), 7 * wk), today = wk === 0 ? dow(new Date()) : -1, pm = wk > 0 ? [] : planMatch(m0);
+  const end = addDays(m0, 6), f = x => x.toLocaleDateString(undefined, {month:'short', day:'numeric'});
+  const label = wk === 0 ? 'This week' : wk === 1 ? 'Next week' : wk === -1 ? 'Last week' : wk > 0 ? `In ${wk} weeks` : `${-wk} weeks ago`;
+  return `<div class="wknav"><button class="btn-icon btn-ghost" data-a="wk" data-d="-1" aria-label="Previous week" ${wk <= -12 ? 'disabled' : ''}>‹</button>
+    <div><b>${label}</b><span>${f(m0)} – ${f(end)}</span></div>
+    <button class="btn-icon btn-ghost" data-a="wk" data-d="1" aria-label="Next week" ${wk >= 8 ? 'disabled' : ''}>›</button></div>
+  <div class="dots">${DAYS.map((d, i) => {
+    const x = pm[i], w = S.week[i], moved = x && sDow(x) !== i, missed = w && !x && (wk < 0 || i < today);
     const lbl = moved ? '✓ ' + DAYS[sDow(x)] : w === 'soccer' ? '⚽' : w ? (S.routines.find(r => r.id === w) || {name:''}).name.split(' ')[0] : 'Rest';
     return `<button class="dot ${w ? 'plan' : ''} ${w === 'soccer' ? 'soccer' : ''} ${x ? 'done' : ''} ${missed ? 'missed' : ''} ${i === today ? 'today' : ''} ${i === sel ? 'sel' : ''}" data-a="pickDay" data-i="${i}" aria-label="${DAYS_FULL[i]}${x ? ', done' + (moved ? ' on ' + DAYS_FULL[sDow(x)] : '') : missed ? ', not done' : ''}"><i></i>${d}<small>${esc(lbl)}</small></button>`;
   }).join('')}</div>`;
 }
 function vToday(){
-  const now = new Date(), td = dow(now), d = selDay ?? td, isToday = d === td, r = S.routines.find(x => x.id === S.week[d]), soccer = S.week[d] === 'soccer';
-  const dayDate = addDays(monday(now), d);
+  const now = new Date(), td = dow(now), d = selDay ?? td, isToday = selWk === 0 && d === td, r = S.routines.find(x => x.id === S.week[d]), soccer = S.week[d] === 'soccer';
+  const m0 = addDays(monday(now), 7 * selWk), dayDate = addDays(m0, d), future = iso(dayDate) > iso(now), dayDone = S.sessions.filter(s => s.date === iso(dayDate));
   const tmr = S.routines.find(x => x.id === S.week[(d + 1) % 7]);
-  const doneToday = S.sessions.filter(s => s.date === iso(now)), pm = planMatch(), doneD = pm[d];
+  const doneToday = S.sessions.filter(s => s.date === iso(now)), pm = selWk > 0 ? [] : planMatch(m0), doneD = pm[d];
   const ins = insights()[0];
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const needBackup = !AUTH && S.sessions.length && (!S.lastBackup || Date.now() - S.lastBackup > 7 * 864e5);
   let h = `<div class="row between"><div class="eyebrow">${DAYS_FULL[d]} &middot; ${dayDate.toLocaleDateString(undefined, {month:'long', day:'numeric'})}</div>${isToday ? '' : '<button class="btn-sm chip-btn" data-a="pickDay" data-i="">Back to today</button>'}</div>
     <h1>${r ? `${esc(r.name)} <em>day</em>` : soccer ? 'Soccer <em>day</em>' : 'Rest <em>day</em>'}</h1>
-    <p class="lede">${!isToday ? (r ? `Viewing ${DAYS_FULL[d]}. Start it and it's logged for today.` : `${DAYS_FULL[d]} has no lifting planned.`) : r ? 'Beat last time, one set at a time.' : soccer ? 'Practice today. No lifting planned.' : 'No workout planned today. Rest is part of the plan.'}</p>${weekDots(d)}`;
+    <p class="lede">${!isToday ? (future ? (r ? 'Coming up. Preview it, or start it now and it counts for today.' : `Nothing to lift on ${DAYS_FULL[d]}.`) : dayDone.length ? 'What you did that day.' : r ? 'Not logged. Start it now and it counts for today.' : `${DAYS_FULL[d]} had no lifting planned.`) : r ? 'Beat last time, one set at a time.' : soccer ? 'Practice today. No lifting planned.' : 'No workout planned today. Rest is part of the plan.'}</p>${weekDots(d, selWk)}`;
   if (ios && !standalone && !S.hideInstall) h += `<div class="card insight warn"><span class="tag">Keep your data</span><h3>Add to Home Screen</h3>
     <p class="small">Safari can wipe saved data after about a week of not opening it. Installed, it stays. Tap Share, then <b>Add to Home Screen</b>.</p>
     <button class="btn-sm btn-ghost" data-a="hideInstall">Got it</button></div>`;
-  if (isToday) for (const s of doneToday) h += `<div class="card tap insight good" data-a="summary" data-id="${s.id}"><div class="row between"><div><span class="tag">Done today</span><h3>${esc(s.name)}</h3></div><span class="section-link">Summary →</span></div></div>`;
+  for (const s of dayDone) h += `<div class="card tap insight good" data-a="summary" data-id="${s.id}"><div class="row between"><div><span class="tag">${isToday ? 'Done today' : 'Done'}</span><h3>${esc(s.name)}</h3></div><span class="section-link">Summary →</span></div></div>`;
   if (r){
     const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
     const doneDays = pm.filter(Boolean).length, planned = S.week.filter(Boolean).length;
-    h += `<div class="panel"><div class="panel-grid"></div><span class="status-pill"><i></i>${doneD ? `Done ${sDow(doneD) === td ? 'today' : DAYS_FULL[sDow(doneD)]}` : isToday ? "Today's plan" : DAYS_FULL[d] + "'s plan"}</span>
+    h += `<div class="panel"><div class="panel-grid"></div><span class="status-pill"><i></i>${doneD ? `Done ${doneD.date === iso(now) ? 'today' : DAYS_FULL[sDow(doneD)]}` : isToday ? "Today's plan" : DAYS_FULL[d] + "'s plan"}</span>
       <h2>${esc(r.name)}</h2>
       <div class="metrics"><div class="metric"><span>Exercises</span><b data-count="${r.items.length}">${r.items.length}</b></div><div class="metric"><span>Sets</span><b data-count="${totalSets}">${totalSets}</b></div>
         <div class="metric"><span>Est. time</span><b data-count="${Math.round(totalSets * 2.6)}" data-suf="m">${Math.round(totalSets * 2.6)}m</b></div></div>
-      <div class="meterbar"><i style="width:${planned ? Math.min(100, doneDays / planned * 100) : 0}%"></i></div>
-      <div class="foot"><span>This week</span><span><b>${doneDays}</b> of ${planned} days done</span></div>
+      ${selWk > 0 ? '' : `<div class="meterbar"><i style="width:${planned ? Math.min(100, doneDays / planned * 100) : 0}%"></i></div>
+      <div class="foot"><span>${selWk === 0 ? 'This week' : 'That week'}</span><span><b>${doneDays}</b> of ${planned} days done</span></div>`}
       <div style="margin-top:10px">${r.items.map(it => `<div class="list-item tap" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow">${esc(nm(it))}</div><span class="muted small">${it.sets} × ${targetTxt(it)}</span><span class="chev">›</span></div>`).join('') || '<p class="muted">No exercises yet. Add some in Week.</p>'}</div>
       <div class="scan-line"></div>
-      <button class="btn-primary btn-lime" data-a="start" data-r="${r.id}" data-p="${d}">${doneD ? 'Do it again' : doneToday.length ? 'Start another' : 'Start workout'}</button></div>`;
+      <div class="row" style="gap:10px"><button class="btn-ghost" style="flex:1;min-height:54px;background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.12)" data-a="preview" data-r="${r.id}" data-p="${d}">Preview</button>
+      <button class="btn-primary btn-lime" style="flex:2" data-a="start" data-r="${r.id}" data-p="${d}">${doneD ? 'Do it again' : doneToday.length ? 'Start another' : isToday ? 'Start workout' : 'Start now'}</button></div></div>`;
   } else if (soccer){
     const logged = doneToday.some(s => s.kind === 'soccer');
     h += `<div class="panel"><span class="status-pill"><i></i>Field day</span>
@@ -1242,6 +1253,16 @@ function drawModal(){
       <p class="note">Effort × minutes gives your training load (session-RPE). It shows on Progress next to your lifting.</p>
       <div style="margin-top:14px"><button class="btn-primary btn-lime" data-a="saveSoccer">Save practice</button></div>`;
   }
+  if (modal.t === 'preview'){
+    const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
+    const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
+    h = head(esc(r.name)) + `<p class="muted">${r.items.length} exercises · ${totalSets} sets · about ${Math.round(totalSets * 2.6)} min. Nothing is logged until you start.</p>
+      <div class="card">${r.items.map(it => { const prev = lastFor(it.exId), t = prev && topSet(prev), notes = [it.note, S.notes[it.exId]].filter(Boolean);
+        return `<div class="pv"><div class="list-item tap" style="padding:0" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow"><div style="font-weight:600">${esc(nm(it))}</div>
+          <div class="small">${it.sets} × ${targetTxt(it)}</div><div class="muted small">${t ? `Last: ${t.w ? fmtW(t.w) + ' ' + U() : 'BW'} × ${t.r} · ${esc(niceDate(history(it.exId).pop().date))}` : 'Not logged yet'}</div></div><span class="chev">›</span></div>
+          ${notes.map(n => `<div class="exnote">${esc(n)}</div>`).join('')}</div>`; }).join('')}</div>
+      <button class="btn-primary" style="margin-top:14px" data-a="start" data-r="${r.id}" data-p="${modal.p ?? ''}">Start this workout</button>`;
+  }
   if (modal.t === 'compare'){
     const list = sameWorkouts({routineId:modal.rid, name:modal.name}), a = list.find(x => x.id === modal.a), b = list.find(x => x.id === modal.b);
     const opt = sel => list.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(niceDate(x.date))}${esc(planNote(x))}</option>`).join('');
@@ -1354,8 +1375,8 @@ function toast(t, undo){
 }
 const curRoutine = () => S.routines.find(x => x.id === modal.id);
 const A = {
-  tab: d => { tab = d.t; if (d.t === 'today') selDay = null; render(); scrollTo(0, 0); },
-  pickDay: d => { const i = d.i === '' ? null : +d.i; selDay = i === dow(new Date()) ? null : i; if (tab !== 'today') tab = 'today'; render(); buzz(); },
+  tab: d => { tab = d.t; if (d.t === 'today'){ selDay = null; selWk = 0; } render(); scrollTo(0, 0); },
+  pickDay: d => { const i = d.i === '' ? null : +d.i; if (i === null) selWk = 0; selDay = selWk === 0 && i === dow(new Date()) ? null : i; if (tab !== 'today') tab = 'today'; render(); buzz(); },
   close: () => { if (modal && modal.back && modal.t !== 'pick') openModal(modal.back); else if (modal && modal.t === 'pick' && modal.back) openModal(modal.back); else closeModal(); },
   fab: () => {
     if (S.active){ tab = 'today'; if (modal) closeModal(); else render(); scrollTo(0, 0); return; }
@@ -1463,6 +1484,8 @@ const A = {
   compare: d => { const x = S.sessions.find(z => z.id === d.id) || S.sessions.filter(z => z.kind !== 'soccer' && z.routineId === d.rid).pop(); if (!x) return;
     const l = sameWorkouts(x), i = l.findIndex(z => z.id === x.id), o = l[i > 0 ? i - 1 : i + 1]; if (!o) { toast('Log this workout twice to compare.'); return; }
     openModal({t:'compare', rid:x.routineId, name:x.name, a:o.id, b:x.id, back: modal && modal.t === 'summary' ? modal : null}); },
+  wk: d => { selWk = Math.max(-12, Math.min(8, selWk + +d.d)); selDay = selWk === 0 && (selDay ?? dow(new Date())) === dow(new Date()) ? null : selDay ?? dow(new Date()); render(); buzz(); },
+  preview: d => openModal({t:'preview', r:d.r, p:d.p}),
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
