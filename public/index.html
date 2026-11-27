@@ -114,6 +114,18 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .card > .list-item:last-child{padding-bottom:2px}
 .tap{cursor:pointer;transition:transform .14s cubic-bezier(.2,.8,.2,1)}
 .tap:active{transform:scale(.985)}
+.regions{display:flex;gap:8px;overflow-x:auto;margin:18px -16px 0;padding:2px 16px 4px;scrollbar-width:none} .regions::-webkit-scrollbar{display:none}
+.rg{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:70px;min-height:0;padding:10px 8px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
+.rg .sq{width:40px;height:40px;font-size:20px} .rg b{color:var(--p2)}
+.rg.on{border-color:var(--p);color:var(--ink);background:var(--p-soft)}
+.exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.excard .ph{position:relative;aspect-ratio:1;background:#fff;display:grid;place-items:center;font-size:40px}
+.excard .ph img{width:100%;height:100%;object-fit:cover}
+.excard .bm{position:absolute;top:6px;left:6px;width:36px;height:36px;min-height:0;padding:0;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;backdrop-filter:blur(6px)}
+.excard .bm.on{background:var(--grad);color:#fff}
+.excard .nm{padding:10px 12px 0;font-weight:700;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.excard .mu{padding:2px 12px 12px;font-size:12px;color:var(--muted);text-transform:capitalize}
 .thumb{width:46px;height:46px;border-radius:14px;object-fit:cover;background:var(--panel2);flex:none}
 .pill{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--panel2);color:var(--muted);
   margin:2px 4px 2px 0;text-transform:capitalize}
@@ -405,7 +417,7 @@ const niceDate = s => new Date(s + 'T12:00').toLocaleDateString(undefined, {week
 const e1 = (w, r) => (r > 0 && r <= 12) ? (r === 1 ? w : w * (1 + r / 30)) : null; // Epley; ignore >12 reps
 
 /* ---------- state ---------- */
-const blank = () => ({v:1, prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:120, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
+const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:120, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(blank(), s); } catch(e){} return null; }
 let S = load();
 if (!S) S = blank();
@@ -1057,9 +1069,22 @@ function vProgress(){
 }
 
 let libQ = '', libM = '', libE = '';
-function libFilter(q, m, e){
+function libFilter(q, m, e, keep = () => true){
   q = q.toLowerCase().trim();
-  return LIB.filter(x => (!q || x.name.toLowerCase().includes(q)) && (!m || x.primary.includes(m)) && (!e || x.equipment === e)).slice(0, 60);
+  return LIB.filter(x => (!q || x.name.toLowerCase().includes(q)) && (!m || x.primary.includes(m)) && (!e || x.equipment === e) && keep(x)).slice(0, 60);
+}
+// Library body-region chips (like Lyfta's muscle row), mapped onto free-exercise-db's muscle names.
+const REGIONS = [['saved', 'Saved', '🔖', '#a78bfa', null], ['', 'All', '🏋️', '#8e8e96', null], ['chest', 'Chest', '💪', '#a78bfa', ['chest']],
+  ['back', 'Back', '🪢', '#60a5fa', ['lats', 'middle back', 'lower back', 'traps']], ['shoulders', 'Shoulders', '🙆', '#c084fc', ['shoulders', 'neck']],
+  ['arms', 'Arms', '💪', '#f472b6', ['biceps', 'triceps', 'forearms']], ['legs', 'Legs', '🦵', '#34d399', ['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors']],
+  ['core', 'Core', '🔥', '#fbbf24', ['abdominals']]];
+let libR = '';
+const isFav = id => (S.fav || []).includes(id);
+function exCard(x){
+  return `<div class="excard tap" data-a="demo" data-id="${esc(x.id)}">
+    <div class="ph">${x.images[0] ? `<img loading="lazy" src="${IMG + x.images[0]}" alt="">` : `<span>${GROUPS[MUSCLE_GROUP[x.primary[0]] || 'other'][1]}</span>`}
+      <button class="bm ${isFav(x.id) ? 'on' : ''}" data-a="fav" data-id="${esc(x.id)}" aria-label="${isFav(x.id) ? 'Remove from saved' : 'Save'} ${esc(x.name)}" aria-pressed="${isFav(x.id)}">${isFav(x.id) ? '★' : '☆'}</button></div>
+    <div class="nm">${esc(x.name)}</div><div class="mu">${esc(x.primary.join(', ') || x.equipment)}</div></div>`;
 }
 function exRow(x, act, extra = ''){
   return `<div class="list-item tap" data-a="${act}" data-id="${esc(x.id)}" ${extra}>
@@ -1073,8 +1098,12 @@ function filtersHTML(prefix){
     <select data-ch="${prefix}e"><option value="">All equipment</option>${es.map(m => `<option ${m === libE ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>`;
 }
 function vLibrary(){
-  return `<div class="eyebrow">${LIB.length} exercises</div><h1>Exercise <em>library</em></h1><p class="lede">Tap any exercise to see how to do it.</p><div style="margin-top:20px">${filtersHTML('lib')}</div>
-    <div class="card" id="libres"></div>
+  const es = [...new Set(LIB.map(x => x.equipment))].sort();
+  return `<div class="eyebrow">${LIB.length} exercises</div><h1>Exercise <em>library</em></h1><p class="lede">Tap any exercise to see how to do it. ☆ saves it.</p>
+    <div class="regions" role="tablist">${REGIONS.map(([k, l, ic, c]) => `<button class="rg ${libR === k ? 'on' : ''}" data-a="libR" data-r="${k}" role="tab" aria-selected="${libR === k}"><span class="sq" style="--c:${c}">${ic}</span>${l}${k === 'saved' && (S.fav || []).length ? ` <b>${S.fav.length}</b>` : ''}</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><input data-in="libq" placeholder="Search exercises" value="${esc(libQ)}" autocomplete="off" style="flex:1.4">
+      <select data-ch="libe" style="flex:1"><option value="">Any equipment</option>${es.map(m => `<option ${m === libE ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+    <div class="exgrid" id="libres"></div>
     <h2>Add your own</h2><div class="card"><label class="f">Name</label><input id="cName" placeholder="e.g. Cable Y-Raise">
     <label class="f">Main muscle</label><select id="cMus">${[...new Set(LIB.flatMap(x => x.primary))].sort().map(m => `<option>${esc(m)}</option>`).join('') || '<option>other</option>'}</select>
     <div style="margin-top:12px"><button class="full" data-a="addCustom">Add exercise</button></div></div>
@@ -1082,8 +1111,9 @@ function vLibrary(){
 }
 function renderLibList(){
   const el = $('#libres'); if (!el) return;
-  const res = libFilter(libQ, libM, libE);
-  el.innerHTML = res.length ? res.map(x => exRow(x, 'demo')).join('') : `<p class="muted">${LIB.length ? 'No matches.' : 'Library not loaded yet.'}</p>`;
+  const mus = (REGIONS.find(r => r[0] === libR) || [])[4];
+  const res = libFilter(libQ, '', libE, x => libR === 'saved' ? isFav(x.id) : !mus || x.primary.some(m => mus.includes(m)));
+  el.innerHTML = res.length ? res.map(exCard).join('') : `<p class="muted" style="grid-column:1/-1">${!LIB.length ? 'Library not loaded yet.' : libR === 'saved' ? 'Nothing saved yet. Tap ☆ on any exercise.' : 'No matches.'}</p>`;
 }
 
 function vSettings(){
@@ -1396,6 +1426,8 @@ const A = {
   flip: () => { if (flipIv){ clearInterval(flipIv); flipIv = null; } else drawModal(); },
   summary: d => openModal({t:'summary', id:d.id, back: modal && modal.t === 'day' ? modal : null}),
   pSeg: d => { pSeg = d.s; render(); scrollTo(0, 0); },
+  libR: d => { libR = d.r; render(); },
+  fav: d => { const f = S.fav || (S.fav = []), i = f.indexOf(d.id); if (i < 0) f.push(d.id); else f.splice(i, 1); save(); buzz(); renderLibList(); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
