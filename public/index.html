@@ -118,6 +118,13 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .rg{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:70px;min-height:0;padding:10px 8px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
 .rg .sq{width:40px;height:40px;font-size:20px} .rg b{color:var(--p2)}
 .rg.on{border-color:var(--p);color:var(--ink);background:var(--p-soft)}
+.cmp-tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
+.cmp-tot div{background:var(--panel2);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.cmp-tot span{font-size:11px;color:var(--muted)} .cmp-tot b{font-size:18px} .cmp-tot .up,.cmp-row .up{color:var(--p2);font-size:12px;font-weight:700} .cmp-tot .down{color:var(--danger);font-size:12px;font-weight:700}
+.cmp-head,.cmp-row{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.cmp-head{font-size:12px;color:var(--muted);font-weight:700;padding:0 2px 6px} .cmp-head span:first-child{display:none}
+.cmp-row{padding:10px 2px;border-top:1px solid var(--line)} .cmp-name{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
+.cmp-row b{display:block;font-size:15px} .cmp-row small{color:var(--muted);font-size:12px}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph{position:relative;aspect-ratio:1;background:#fff;display:grid;place-items:center;font-size:40px}
@@ -930,6 +937,21 @@ function vToday(){
   return h;
 }
 
+// Same workout across weeks: sessions of one routine (or same name for ad-hoc workouts), oldest first.
+const sameWorkouts = x => S.sessions.filter(z => z.kind !== 'soccer' && (x.routineId ? z.routineId === x.routineId : z.name === x.name));
+function sessTotals(x){ let sets = 0, vol = 0; for (const it of x.items) for (const st of it.sets.filter(work)){ sets++; vol += disp(st.w || 0) * st.r; }
+  return {sets, vol:Math.round(vol), mins:x.end ? Math.round((x.end - x.start) / 60000) : null, rpe:x.rpe || null}; }
+function compareHTML(a, b){ // a = older, b = newer
+  const ta = sessTotals(a), tb = sessTotals(b), d = (x, y, suf = '') => x == null || y == null || x === y ? '' : `<span class="${y > x ? 'up' : 'down'}"> ${y > x ? '▲' : '▼'}${Math.abs(y - x).toLocaleString()}${suf}</span>`;
+  const ids = [...new Set([...b.items, ...a.items].map(it => it.exId))];
+  const cell = it => { const t = it && topSet(it); return t ? `<b>${t.w ? fmtW(t.w) : 'BW'} × ${t.r}</b><small>${it.sets.filter(work).map(st => st.r).join(' · ')} reps</small>` : '<span class="muted">—</span>'; };
+  return `<div class="cmp-tot"><div><span>Volume (${U()})</span><b>${tb.vol.toLocaleString()}</b>${d(ta.vol, tb.vol)}</div><div><span>Sets</span><b>${tb.sets}</b>${d(ta.sets, tb.sets)}</div>
+    <div><span>Time</span><b>${tb.mins ?? '–'}m</b>${d(ta.mins, tb.mins, 'm')}</div><div><span>Effort</span><b>${tb.rpe ?? '–'}</b>${d(ta.rpe, tb.rpe)}</div></div>
+    <div class="cmp-head"><span></span><span>${esc(niceDate(a.date))}</span><span>${esc(niceDate(b.date))}</span></div>
+    ${ids.map(id => { const ia = a.items.find(i => i.exId === id), ib = b.items.find(i => i.exId === id), c = ia && ib ? cmp(ib, ia) : null;
+      return `<div class="cmp-row"><div class="cmp-name">${esc(nm(ib || ia))}${c ? arrow(c) : `<span class="pill">${ib ? 'New' : 'Skipped'}</span>`}</div><div>${cell(ia)}</div><div>${cell(ib)}</div></div>`; }).join('')}
+    <p class="note" style="margin-top:10px">Top set = heaviest set, then most reps. Arrows compare the newer workout with the older one.</p>`;
+}
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
   for (const r of S.routines) for (const it of r.items){
@@ -1056,6 +1078,9 @@ function vProgress(){
     <div class="row"><input id="bwIn" inputmode="decimal" placeholder="Today's weight (${U()})" value=""><button class="btn-sm" style="min-height:48px" data-a="logBw">Log</button></div>
     ${S.bw.length ? `<div class="row between small" style="margin:12px 0 4px"><span class="muted">Latest</span><b>${fmtW(S.bw[S.bw.length - 1].kg)} ${U()} · ${esc(niceDate(S.bw[S.bw.length - 1].date))}</b></div>${chart(S.bw.map(b => ({date:b.date, e1:b.kg})), 320, 110, 'Body weight trend')}` : '<p class="muted small" style="margin-top:10px">Weigh in once or twice a week, same time of day. The trend matters more than any single day.</p>'}</div>
   ` : `
+  ${(() => { const rs = S.routines.filter(r => S.sessions.filter(x => x.routineId === r.id).length > 1);
+    return rs.length ? `<h2>Compare weeks</h2><div class="card">${rs.map(r => `<div class="list-item tap" data-a="compare" data-rid="${r.id}">${sq(routineGroup(r.name))}<div class="grow"><div style="font-weight:600">${esc(r.name)}</div>
+      <div class="muted small">Latest vs the time before · ${S.sessions.filter(x => x.routineId === r.id).length} logged</div></div><span class="section-link">⇄</span></div>`).join('')}</div>` : ''; })()}
   ${(() => { const c2 = calendarHTML(); return `<h2>Last 12 weeks</h2><div class="card">${c2.html}<div class="row between small muted" style="margin-top:10px"><span><i class="lg lift"></i>Lifting <i class="lg soccer"></i>Soccer</span><span>${c2.n} active days</span></div><p class="small muted" style="margin-top:6px">Tap a colored day to see what you did.</p></div>`; })()}
   <h2>History</h2>${groups.length ? groups.map(g => `<div class="day-head"><span>${wkLabel(g.k)}</span><span class="muted">${g.list.length} session${g.list.length === 1 ? '' : 's'}</span></div>
     <div class="card">${g.list.map(s => `<div class="list-item tap" data-a="summary" data-id="${s.id}">${sq(s.kind === 'soccer' ? 'soccer' : routineGroup(s.name))}<div class="grow"><div style="font-weight:600">${esc(s.name)}</div>
@@ -1217,6 +1242,12 @@ function drawModal(){
       <p class="note">Effort × minutes gives your training load (session-RPE). It shows on Progress next to your lifting.</p>
       <div style="margin-top:14px"><button class="btn-primary btn-lime" data-a="saveSoccer">Save practice</button></div>`;
   }
+  if (modal.t === 'compare'){
+    const list = sameWorkouts({routineId:modal.rid, name:modal.name}), a = list.find(x => x.id === modal.a), b = list.find(x => x.id === modal.b);
+    const opt = sel => list.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(niceDate(x.date))}${esc(planNote(x))}</option>`).join('');
+    h = head('Compare ' + esc(modal.name)) + `<div class="row"><select data-ch="cmpA" aria-label="Older workout">${opt(modal.a)}</select><span class="muted">vs</span><select data-ch="cmpB" aria-label="Newer workout">${opt(modal.b)}</select></div>
+      <div style="margin-top:14px">${a && b ? (a.start > b.start ? compareHTML(b, a) : compareHTML(a, b)) : ''}</div>`;
+  }
   if (modal.t === 'day'){
     h = head(esc(niceDate(modal.date))) + `<div class="card">${S.sessions.filter(x => x.date === modal.date).map(s => `<div class="list-item tap" data-a="summary" data-id="${s.id}">${sq(s.kind === 'soccer' ? 'soccer' : routineGroup(s.name))}<div class="grow"><div style="font-weight:600">${esc(s.name)}</div>
       <div class="muted small">${s.kind === 'soccer' ? `${s.mins || '–'} min practice` : `${s.items.length} exercises · ${s.items.reduce((n, it) => n + it.sets.filter(work).length, 0)} sets`}${esc(planNote(s))}</div></div><span class="muted">›</span></div>`).join('')}</div>`;
@@ -1255,6 +1286,7 @@ function drawModal(){
       <div class="card">${rows}</div>
       <label class="f">How hard was it?</label>${rpeBtns(s.rpe, 'setRpe', s.id)}
       <label class="f">Note</label><textarea data-in="sNote" data-id="${s.id}" rows="2" placeholder="Energy, sleep, anything sore or tweaky">${esc(s.note || '')}</textarea>
+      ${sameWorkouts(s).length > 1 ? `<button class="full" style="margin-top:14px" data-a="compare" data-id="${s.id}">Compare with ${(() => { const l = sameWorkouts(s), i = l.findIndex(x => x.id === s.id); return i > 0 ? 'the week before' : 'another week'; })()} ⇄</button>` : ''}
       <div class="row" style="margin-top:14px"><button class="btn-primary nostep grow" data-a="close">Done</button><button class="btn-icon" style="width:54px;height:54px" data-a="share" data-id="${s.id}" aria-label="Share">⇪</button></div>
       <button class="full btn-danger" style="margin-top:10px" data-a="delSession" data-id="${s.id}">Delete this workout</button>`;
   }
@@ -1428,6 +1460,9 @@ const A = {
   pSeg: d => { pSeg = d.s; render(); scrollTo(0, 0); },
   libR: d => { libR = d.r; render(); },
   fav: d => { const f = S.fav || (S.fav = []), i = f.indexOf(d.id); if (i < 0) f.push(d.id); else f.splice(i, 1); save(); buzz(); renderLibList(); },
+  compare: d => { const x = S.sessions.find(z => z.id === d.id) || S.sessions.filter(z => z.kind !== 'soccer' && z.routineId === d.rid).pop(); if (!x) return;
+    const l = sameWorkouts(x), i = l.findIndex(z => z.id === x.id), o = l[i > 0 ? i - 1 : i + 1]; if (!o) { toast('Log this workout twice to compare.'); return; }
+    openModal({t:'compare', rid:x.routineId, name:x.name, a:o.id, b:x.id, back: modal && modal.t === 'summary' ? modal : null}); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
@@ -1488,6 +1523,7 @@ const IN = {
 const CH = {
   day: t => { S.week[t.dataset.i] = t.value || null; save(); render(); },
   rest: t => { S.rest = +t.value; save(); },
+  cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
   libm: t => { libM = t.value; renderLibList(); }, libe: t => { libE = t.value; renderLibList(); },
   pickm: t => { libM = t.value; renderPickList(); }, picke: t => { libE = t.value; renderPickList(); },
 };
