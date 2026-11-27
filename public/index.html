@@ -365,11 +365,13 @@ const IMG = 'https://cdn.jsdelivr.net/gh/yuhonas/free-exercise-db@main/exercises
 const LB = 2.20462;
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DAYS_FULL = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-// Your program. [name shown, library exercise, sets, rep min, rep max, start weight lb (null = bodyweight/none), note]
+// Your program. [name shown, library exercise, sets, rep min, rep max, start weight lb (null = bodyweight/none), note, jump]
+// jump = go up a full 5 lb at the top of the range even when that's a big % jump (light dumbbells)
 const PROGRAM = [
   ['Push', [
     ['DB bench', 'Dumbbell Bench Press', 4, 8, 10, 25],
     ['Incline DB press', 'Incline Dumbbell Press', 3, 8, 10, 25],
+    ['Chest flys', 'Dumbbell Flyes', 2, 12, 15, 10, '10-15 lb each dumbbell, ~40 lb pec deck, or ~10 lb per side cable. Add 5 lb once you hit 15 reps on both sets.', true],
     ['Shoulder press (machine)', 'Machine Shoulder (Military) Press', 3, 8, 10, 30, 'Pin 25 + dial 5'],
     ['Lateral raise', 'Side Lateral Raise', 4, 12, 15, 10],
     ['Triceps pushdown', 'Triceps Pushdown', 3, 8, 10, 30],
@@ -383,7 +385,7 @@ const PROGRAM = [
     ['Hammer curl', 'Hammer Curls', 2, 10, 12, 20],
     ['Lateral raise', 'Side Lateral Raise', 3, 12, 15, 10]]],
   ['Full body', [
-    ['Incline DB press', 'Incline Dumbbell Press', 3, 8, 10, 25],
+    ['Incline DB press', 'Incline Dumbbell Press', 4, 8, 10, 25, 'Move up to 30 lb once you hit 10 reps on every set.', true],
     ['Lat pulldown', 'Wide-Grip Lat Pulldown', 3, 8, 10, 75],
     ['Low row', 'Seated Cable Rows', 3, 8, 10, 80],
     ['Face pull', 'Face Pull', 3, 12, 15, 25],
@@ -699,16 +701,26 @@ function seedProgram(){
   if (!S.sessions.length) S.routines = [];
   const ids = {};
   for (const [name, list] of PROGRAM){
-    const r = {id:uid(), name, items:list.map(([alias, lib, sets, min, max, lb, note]) => {
-      const x = findEx(lib);
-      return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
-        w: lb == null ? null : lb / LB, note: note || ''};
-    })};
+    const r = {id:uid(), name, items:list.map(progItem)};
     S.routines.push(r); ids[name] = r.id;
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   if (S.rest === 90) S.rest = 120;
-  S.prog = 2; save();
+  S.prog = 3; save();
+}
+function progItem([alias, lib, sets, min, max, lb, note, jump]){
+  const x = findEx(lib);
+  return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
+    w: lb == null ? null : lb / LB, note: note || '', jump: !!jump};
+}
+// v3 of the program on an already-loaded week: chest flys on Push, 4 x 25 lb incline on Full body. Logged history is untouched.
+function migrateProgram(){
+  const tup = (r, a) => PROGRAM.find(p => p[0] === r)[1].find(t => t[0] === a);
+  const push = S.routines.find(r => r.name === 'Push'), i = push ? push.items.findIndex(it => it.alias === 'Incline DB press') : -1;
+  if (i >= 0 && !push.items.some(it => it.alias === 'Chest flys')) push.items.splice(i + 1, 0, progItem(tup('Push', 'Chest flys')));
+  const fb = S.routines.find(r => r.name === 'Full body'), it = fb && fb.items.find(x => x.alias === 'Incline DB press');
+  if (it){ const t = progItem(tup('Full body', 'Incline DB press')); Object.assign(it, {sets:t.sets, min:t.min, max:t.max, w:t.w, note:t.note, jump:true}); }
+  S.prog = 3; save();
 }
 
 /* ---------- training math ---------- */
@@ -747,20 +759,20 @@ function target(it){
   if (!ds.length) return {w: it.w ?? null, reps: range, bump: false};
   const t = topSet(prev);
   if (!t.w) return {w: null, reps: range, bump: false};
-  if (ds.every(s => s.r >= it.max) && inc() / disp(t.w) <= .15) return {w: fromDisp(r1(disp(t.w) + inc())), reps: `${it.min}`, bump: true};
+  if (ds.every(s => s.r >= it.max) && (it.jump || inc() / disp(t.w) <= .15)) return {w: fromDisp(r1(disp(t.w) + inc())), reps: `${it.min}`, bump: true};
   return {w: t.w, reps: range, bump: false};
 }
 const upBy = (a, b) => b != null && a != null && disp(b) - disp(a) >= .5; // b is at least half a unit heavier than a
 const targetTxt = it => { const tg = target(it);
   return `${tg.reps}${tg.w != null ? ` · ${fmtW(tg.w)} ${U()}` : ''}${upBy(it.w ?? null, tg.w) ? ` <b style="color:var(--p2)">▲</b>` : ''}`; };
-function suggest(prev, min, max){ // double progression
+function suggest(prev, min, max, jump){ // double progression
   const ds = prev.sets.filter(work); if (!ds.length) return null;
   const t = topSet(prev);
   if (!t.w){ return ds.every(s => s.r >= max) ? `Last time every set hit ${max}+. Add weight or a harder variation.` : `Last best: ${t.r} reps. Beat it by one.`; }
   const W = fmtW(t.w) + ' ' + U();
   if (ds.every(s => s.r >= max)){
     const next = r1(disp(t.w) + inc()), pct = Math.round(inc() / disp(t.w) * 100);
-    if (pct > 15) return `Every set hit ${max}. Going to ${next} ${U()} is a +${pct}% jump, so first push ${W} to ${max + 2} reps, then move up${pct > 30 ? ' (or use an in-between dumbbell if your gym has one)' : ''}.`;
+    if (pct > 15 && !jump) return `Every set hit ${max}. Going to ${next} ${U()} is a +${pct}% jump, so first push ${W} to ${max + 2} reps, then move up${pct > 30 ? ' (or use an in-between dumbbell if your gym has one)' : ''}.`;
     return `Every set hit ${max} last time. Try ${next} ${U()} for ${min}.`;
   }
   if (ds.some(s => s.r < min)) return `Stay at ${W} and get every set to ${min}+.`;
@@ -997,7 +1009,7 @@ function vWorkout(){
   let h = `<div class="eyebrow">In progress &middot; <span id="elapsed">0:00</span></div><h1>${esc(a.name)} <em>now</em></h1>
     <p class="lede">${doneN} of ${allN} sets done. Grey numbers are last time; tap ✓ to log them. Tap a set number to mark a warm-up.</p>`;
   a.items.forEach((it, i) => {
-    const prev = lastFor(it.exId), sug = prev && suggest(prev, it.min, it.max);
+    const prev = lastFor(it.exId), sug = prev && suggest(prev, it.min, it.max, it.jump);
     const notes = [it.note, S.notes[it.exId]].filter(Boolean);
     h += `<div class="card ex-card"><div class="ex-head"><span class="ex-num">${i + 1}</span><div class="grow"><div class="ex-name" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${esc(nm(it))}</div>
       <div class="muted small">Target ${it.sets.length} × ${it.min === it.max ? it.min : `${it.min}–${it.max}`} · rest ${fmtRest(restFor(it))}</div></div>
@@ -1391,7 +1403,7 @@ const A = {
     if (!r || S.week[p] !== r.id) p = r ? S.week.indexOf(r.id) : -1;
     S.active = {id:uid(), routineId:r ? r.id : null, planDay:p >= 0 ? p : null, name:r ? r.name : 'Workout', date:iso(new Date()), start:Date.now(), end:null,
       items:(r ? r.items : []).map(it => ({exId:it.exId, name:nm(it), alias:it.alias || null, primary:exInfo(it).primary, min:it.min, max:it.max,
-        note:it.note || '', w0:it.w ?? null, rest:it.rest || null,
+        note:it.note || '', w0:it.w ?? null, rest:it.rest || null, jump:!!it.jump,
         sets:Array.from({length:Math.max(1, it.sets)}, () => ({w:null, r:null, done:false}))}))};
     save(); tab = 'today'; if (modal) closeModal(); else render(); scrollTo(0, 0);
   },
@@ -1574,6 +1586,7 @@ $('#restoreFile').addEventListener('change', async e => {
   render();
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
+  else if (S.prog < 3 && LIB.length) migrateProgram();
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
