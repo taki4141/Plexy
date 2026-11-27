@@ -1,5 +1,8 @@
 {
   "name": "plexy-fitness",
+  "main": "src/index.js",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./public" }
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // No id: wrangler creates the KV namespace on first deploy and keeps it linked.
+  "kv_namespaces": [{ "binding": "DB" }]
 }

@@ -162,6 +162,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .exnote{font-size:13px;color:var(--muted);margin-top:8px;padding:7px 11px;border-radius:12px;background:var(--panel2);cursor:pointer}
 .exnote::before{content:"✎ ";color:var(--p2)}
 .dot.soccer i{background:rgba(251,191,36,.35)}
+.dot.missed i{background:rgba(248,113,113,.4)}
 .dot.soccer.done i{background:var(--warn);box-shadow:0 0 12px rgba(251,191,36,.5)}
 .set .last{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set input{text-align:center;padding:8px 4px;min-height:46px;font-weight:700;font-size:17px;border-radius:12px}
@@ -403,7 +404,54 @@ const blank = () => ({v:1, prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark',
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(blank(), s); } catch(e){} return null; }
 let S = load();
 if (!S) S = blank();
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast('Could not save. Download a backup in Settings.'); } }
+function store(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast('Could not save. Download a backup in Settings.'); } }
+function save(){ S.updated = Date.now(); store(); queueSync(); }
+
+/* ---------- account + cloud sync (server: src/index.js) ---------- */
+const AUTH_KEY = 'plexyfit.auth';
+let AUTH = (() => { try { return JSON.parse(localStorage.getItem(AUTH_KEY)); } catch(e){ return null; } })();
+let syncT = null, syncing = false, syncErr = '';
+const storeAuth = () => { try { AUTH ? localStorage.setItem(AUTH_KEY, JSON.stringify(AUTH)) : localStorage.removeItem(AUTH_KEY); } catch(e){} };
+async function acct(path, method = 'POST', body){
+  let res;
+  try { res = await fetch('/api/' + path, {method, headers:{'content-type':'application/json', authorization:'Bearer ' + (AUTH ? AUTH.token : '')}, body:body ? JSON.stringify(body) : undefined}); }
+  catch(e){ throw new Error('No connection. It will sync when you are back online.'); }
+  const data = await res.json().catch(() => ({message:'No response from the server.'}));
+  if (res.status === 401 && AUTH && path !== 'account/login'){ AUTH = null; storeAuth(); }
+  if (!res.ok) throw new Error(data.message || 'Request failed');
+  return data;
+}
+// Never lose a workout: sessions, body weight and custom exercises are unioned; everything else comes from the newer copy.
+function mergeState(local, remote, preferRemote){
+  const [nw, old] = preferRemote || (remote.updated || 0) > (local.updated || 0) ? [remote, local] : [local, remote];
+  const dead = new Set([...(local.deleted || []), ...(remote.deleted || [])]);
+  const union = (k, id) => Object.values(Object.fromEntries([...(old[k] || []), ...(nw[k] || [])].map(x => [x[id], x])));
+  return Object.assign(blank(), nw, {
+    sessions: union('sessions', 'id').filter(x => !dead.has(x.id)).sort((a, b) => a.start - b.start),
+    bw: union('bw', 'date').sort((a, b) => a.date < b.date ? -1 : 1), custom: union('custom', 'id'),
+    notes: {...(old.notes || {}), ...(nw.notes || {})}, deleted: [...dead], aiPass: local.aiPass || '',
+    updated: Math.max(local.updated || 0, remote.updated || 0)});
+}
+function queueSync(){ if (AUTH){ clearTimeout(syncT); syncT = setTimeout(sync, 1500); } }
+async function sync(preferRemote){
+  if (!AUTH || syncing) return; syncing = true;
+  try {
+    const r = await acct('sync', 'GET'), before = JSON.stringify(S);
+    if (r.state) S = mergeState(S, r.state, preferRemote);
+    if (JSON.stringify(S) !== before){ store(); indexLib(); if (!document.activeElement || !document.activeElement.matches('input,textarea,select')) render(); }
+    await acct('sync', 'PUT', {state:{...S, aiPass:''}});
+    AUTH.synced = Date.now(); storeAuth(); syncErr = '';
+  } catch(e){ syncErr = e.message; }
+  syncing = false;
+  if (tab === 'settings' && !modal) render();
+}
+async function signIn(signup){
+  const user = $('#acUser').value, pass = $('#acPass').value;
+  try { const r = await acct(signup ? 'account/signup' : 'account/login', 'POST', {user, pass}); AUTH = {user:r.user, token:r.token}; storeAuth(); }
+  catch(e){ toast(e.message); return; }
+  toast(signup ? 'Account created. Your data is now backed up.' : 'Signed in. Syncing…');
+  await sync(!signup); // signing in on a new device takes the cloud copy's routines and settings
+}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
 
 let LIB = [], LIBMAP = {}, libFailed = false;
@@ -608,7 +656,7 @@ function weekRecap(offset = 1){ // offset 1 = last week
     sets += it.sets.filter(work).length; prs += prsFor(it, x).length;
     const c = cmp(it, lastFor(it.exId, x.start)); if (c && c.dir > 0){ ups++; if (!best) best = `${nm(it)} ${c.txt}`; }
   }
-  const days = new Set(ss.map(x => x.date)).size, planned = S.week.filter(Boolean).length;
+  const days = doneCount(m0), planned = S.week.filter(Boolean).length;
   return {days, planned, lifts:lifts.length, soccer, sets, prs, ups, best};
 }
 const nm = it => it.alias || exInfo(it).name; // your name for it, else the library name
@@ -714,11 +762,25 @@ function plannedMuscles(){
   for (const id of S.week){ const r = S.routines.find(x => x.id === id); if (r) for (const it of r.items) for (const mu of (exInfo(it).primary || [])) set.add(mu); }
   return [...set];
 }
+// Which session covered each planned day of the week starting m0. A Tuesday Pull done on Thursday still counts for Tuesday.
+const sDow = x => dow(new Date(x.date + 'T12:00'));
+function planMatch(m0 = monday(new Date())){
+  const a = iso(m0), b = iso(addDays(m0, 7)), ss = S.sessions.filter(x => x.date >= a && x.date < b), used = new Set(), out = [];
+  const key = x => x.kind === 'soccer' ? 'soccer' : x.routineId;
+  for (const any of [false, true]) S.week.forEach((w, i) => { // same-day matches first, then any day
+    if (!w || out[i]) return;
+    const x = ss.find(x => !used.has(x.id) && key(x) === w && (any || (x.planDay ?? sDow(x)) === i));
+    if (x){ used.add(x.id); out[i] = x; }
+  });
+  return out;
+}
+const doneCount = m0 => planMatch(m0).filter(Boolean).length;
+const planNote = x => x.planDay != null && x.planDay !== sDow(x) ? ` · ${DAYS_FULL[x.planDay]}'s workout` : '';
 function consistency(){
   const planned = S.week.filter(Boolean).length, m0 = monday(new Date()), weeks = [];
   for (let k = 7; k >= 0; k--){
     const a = iso(addDays(m0, -7 * k)), b = iso(addDays(m0, -7 * k + 7));
-    weeks.push(new Set(S.sessions.filter(s => s.date >= a && s.date < b).map(s => s.date)).size);
+    weeks.push(doneCount(addDays(m0, -7 * k)));
   }
   let streak = 0;
   if (planned){ let i = weeks.length - 1; if (weeks[i] < planned) i--; for (; i >= 0 && weeks[i] >= planned; i--) streak++; }
@@ -771,21 +833,21 @@ function render(){
 
 let selDay = null; // day picked on the Today strip (0 = Mon); null = today
 function weekDots(sel){
-  const m0 = monday(new Date()), today = dow(new Date());
+  const m0 = monday(new Date()), today = dow(new Date()), pm = planMatch(m0);
   return `<div class="dots">${DAYS.map((d, i) => {
-    const date = iso(addDays(m0, i)), done = S.sessions.some(s => s.date === date), w = S.week[i];
-    const lbl = w === 'soccer' ? '⚽' : w ? (S.routines.find(r => r.id === w) || {name:''}).name.split(' ')[0] : 'Rest';
-    return `<button class="dot ${w ? 'plan' : ''} ${w === 'soccer' ? 'soccer' : ''} ${done ? 'done' : ''} ${i === today ? 'today' : ''} ${i === sel ? 'sel' : ''}" data-a="pickDay" data-i="${i}" aria-label="${DAYS_FULL[i]}"><i></i>${d}<small>${esc(lbl)}</small></button>`;
+    const x = pm[i], w = S.week[i], moved = x && sDow(x) !== i, missed = w && !x && i < today;
+    const lbl = moved ? '✓ ' + DAYS[sDow(x)] : w === 'soccer' ? '⚽' : w ? (S.routines.find(r => r.id === w) || {name:''}).name.split(' ')[0] : 'Rest';
+    return `<button class="dot ${w ? 'plan' : ''} ${w === 'soccer' ? 'soccer' : ''} ${x ? 'done' : ''} ${missed ? 'missed' : ''} ${i === today ? 'today' : ''} ${i === sel ? 'sel' : ''}" data-a="pickDay" data-i="${i}" aria-label="${DAYS_FULL[i]}${x ? ', done' + (moved ? ' on ' + DAYS_FULL[sDow(x)] : '') : missed ? ', not done' : ''}"><i></i>${d}<small>${esc(lbl)}</small></button>`;
   }).join('')}</div>`;
 }
 function vToday(){
   const now = new Date(), td = dow(now), d = selDay ?? td, isToday = d === td, r = S.routines.find(x => x.id === S.week[d]), soccer = S.week[d] === 'soccer';
   const dayDate = addDays(monday(now), d);
   const tmr = S.routines.find(x => x.id === S.week[(d + 1) % 7]);
-  const doneToday = S.sessions.filter(s => s.date === iso(now));
+  const doneToday = S.sessions.filter(s => s.date === iso(now)), pm = planMatch(), doneD = pm[d];
   const ins = insights()[0];
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const needBackup = S.sessions.length && (!S.lastBackup || Date.now() - S.lastBackup > 7 * 864e5);
+  const needBackup = !AUTH && S.sessions.length && (!S.lastBackup || Date.now() - S.lastBackup > 7 * 864e5);
   let h = `<div class="row between"><div class="eyebrow">${DAYS_FULL[d]} &middot; ${dayDate.toLocaleDateString(undefined, {month:'long', day:'numeric'})}</div>${isToday ? '' : '<button class="btn-sm chip-btn" data-a="pickDay" data-i="">Back to today</button>'}</div>
     <h1>${r ? `${esc(r.name)} <em>day</em>` : soccer ? 'Soccer <em>day</em>' : 'Rest <em>day</em>'}</h1>
     <p class="lede">${!isToday ? (r ? `Viewing ${DAYS_FULL[d]}. Start it and it's logged for today.` : `${DAYS_FULL[d]} has no lifting planned.`) : r ? 'Beat last time, one set at a time.' : soccer ? 'Practice today. No lifting planned.' : 'No workout planned today. Rest is part of the plan.'}</p>${weekDots(d)}`;
@@ -795,8 +857,8 @@ function vToday(){
   if (isToday) for (const s of doneToday) h += `<div class="card tap insight good" data-a="summary" data-id="${s.id}"><div class="row between"><div><span class="tag">Done today</span><h3>${esc(s.name)}</h3></div><span class="section-link">Summary →</span></div></div>`;
   if (r){
     const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
-    const doneDays = new Set(S.sessions.filter(s => s.date >= iso(monday(now))).map(s => s.date)).size, planned = S.week.filter(Boolean).length;
-    h += `<div class="panel"><div class="panel-grid"></div><span class="status-pill"><i></i>${isToday ? "Today's plan" : DAYS_FULL[d] + "'s plan"}</span>
+    const doneDays = pm.filter(Boolean).length, planned = S.week.filter(Boolean).length;
+    h += `<div class="panel"><div class="panel-grid"></div><span class="status-pill"><i></i>${doneD ? `Done ${sDow(doneD) === td ? 'today' : DAYS_FULL[sDow(doneD)]}` : isToday ? "Today's plan" : DAYS_FULL[d] + "'s plan"}</span>
       <h2>${esc(r.name)}</h2>
       <div class="metrics"><div class="metric"><span>Exercises</span><b data-count="${r.items.length}">${r.items.length}</b></div><div class="metric"><span>Sets</span><b data-count="${totalSets}">${totalSets}</b></div>
         <div class="metric"><span>Est. time</span><b data-count="${Math.round(totalSets * 2.6)}" data-suf="m">${Math.round(totalSets * 2.6)}m</b></div></div>
@@ -804,7 +866,7 @@ function vToday(){
       <div class="foot"><span>This week</span><span><b>${doneDays}</b> of ${planned} days done</span></div>
       <div style="margin-top:10px">${r.items.map(it => `<div class="list-item tap" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow">${esc(nm(it))}</div><span class="muted small">${it.sets} × ${it.min === it.max ? it.min : `${it.min}–${it.max}`}${it.w != null ? ` · ${fmtW(it.w)}` : ''}</span><span class="chev">›</span></div>`).join('') || '<p class="muted">No exercises yet. Add some in Week.</p>'}</div>
       <div class="scan-line"></div>
-      <button class="btn-primary btn-lime" data-a="start" data-r="${r.id}">${doneToday.length ? 'Start another' : 'Start workout'}</button></div>`;
+      <button class="btn-primary btn-lime" data-a="start" data-r="${r.id}" data-p="${d}">${doneD ? 'Do it again' : doneToday.length ? 'Start another' : 'Start workout'}</button></div>`;
   } else if (soccer){
     const logged = doneToday.some(s => s.kind === 'soccer');
     h += `<div class="panel"><span class="status-pill"><i></i>Field day</span>
@@ -817,13 +879,16 @@ function vToday(){
       <h2>Rest <em>day</em></h2><p class="muted" style="margin-bottom:18px">Muscles grow between sessions, not during them.</p>
       <div class="scan-line"></div><button class="btn-primary btn-lime" data-a="startPick">Start a workout anyway</button></div>`;
   }
+  const missed = isToday ? S.week.map((w, i) => ({w, i})).filter(({w, i}) => w && w !== 'soccer' && i < td && !pm[i] && S.routines.some(z => z.id === w)) : [];
+  if (missed.length) h += `<div class="card insight info"><span class="tag">Catch up</span><h3>${missed.length === 1 ? `${esc(S.routines.find(z => z.id === missed[0].w).name)} from ${DAYS_FULL[missed[0].i]} isn't done yet` : `${missed.length} workouts from earlier this week aren't done`}</h3>
+    <p class="small muted">Do it today and it counts for its planned day.</p>${missed.map(({w, i}) => `<button class="btn-sm" style="margin:8px 8px 0 0" data-a="start" data-r="${w}" data-p="${i}">Start ${esc(S.routines.find(z => z.id === w).name)} (${DAYS[i]})</button>`).join('')}</div>`;
   if (r) h += readinessHTML([...new Set(r.items.flatMap(it => (exInfo(it).primary || []).slice(0, 1)))].slice(0, 8));
   const rc = isToday && d <= 2 && weekRecap(1);
   if (rc) h += recapCard(rc, 'Last week');
   if (isToday && S.aiNotes.tip && S.aiNotes.tip.date === iso(now)) h += `<div class="card insight ai-card"><span class="tag">Coach tip ✨</span><p>${fmtAnswer(S.aiNotes.tip.text)}</p><button class="btn-sm btn-ghost" style="margin-top:8px" data-a="tab" data-t="ask">Ask a follow-up</button></div>`;
   if (ins) h += `<div class="card insight ${ins.k}"><span class="tag">Insight</span><h3>${esc(ins.h)}</h3><p>${esc(ins.t)}</p></div>`;
   else if (!S.sessions.length) h += `<div class="card insight info"><span class="tag">Insight</span><h3>Insights show up after you log</h3><p class="muted">Log a workout and the app compares every lift against last time.</p></div>`;
-  if (needBackup) h += `<div class="card insight warn"><span class="tag">Backup</span><h3>Back up your lifts</h3><p class="small muted">${S.lastBackup ? 'Last backup was over a week ago.' : 'No backup yet.'} Your data lives only on this phone.</p>
+  if (needBackup) h += `<div class="card insight warn"><span class="tag">Backup</span><h3>Back up your lifts</h3><p class="small muted">${S.lastBackup ? 'Last backup was over a week ago.' : 'No backup yet.'} Your data lives only on this phone. Or make an account in Settings and it saves online automatically.</p>
     <button class="btn-sm" data-a="backup">Download backup</button></div>`;
   if (libFailed) h += `<p class="note">Exercise library could not load (offline?). Demos come back once you're online.</p>`;
   return h;
@@ -931,7 +996,7 @@ function vProgress(){
     <div class="muted small">${l.last.top.w ? `${fmtW(l.last.top.w)} ${U()}` : 'BW'} × ${l.last.top.r} · ${esc(niceDate(l.last.date))}</div></div>${arrow(l.c)}</div>`).join('') : '<p class="muted">No lifts logged yet.</p>'}</div>
   <h2>History</h2>${groups.length ? groups.map(g => `<div class="day-head"><span>${wkLabel(g.k)}</span><span class="muted">${g.list.length} session${g.list.length === 1 ? '' : 's'}</span></div>
     <div class="card">${g.list.map(s => `<div class="list-item tap" data-a="summary" data-id="${s.id}">${sq(s.kind === 'soccer' ? 'soccer' : routineGroup(s.name))}<div class="grow"><div style="font-weight:600">${esc(s.name)}</div>
-    <div class="muted small">${esc(niceDate(s.date))} · ${s.kind === 'soccer' ? 'Practice' : `${s.items.length} exercises · ${s.items.reduce((n, it) => n + it.sets.filter(work).length, 0)} sets`}</div></div><span class="muted">›</span></div>`).join('')}</div>`).join('')
+    <div class="muted small">${esc(niceDate(s.date))}${esc(planNote(s))} · ${s.kind === 'soccer' ? 'Practice' : `${s.items.length} exercises · ${s.items.reduce((n, it) => n + it.sets.filter(work).length, 0)} sets`}</div></div><span class="muted">›</span></div>`).join('')}</div>`).join('')
     : '<div class="card empty"><h3>No workouts yet</h3><p>Your first one shows up here.</p></div>'}
   <h2>Export</h2><div class="card"><p class="small muted" style="margin-bottom:10px">A one-page report of your lifts, soccer, body weight and coach recap. Save it, send it, or print it to PDF.</p>
     <div class="row"><button class="grow" data-a="report">Save report</button><button class="grow" data-a="reportPrint">Print / PDF</button></div>
@@ -979,8 +1044,16 @@ function vSettings(){
   <p class="small muted">Ask questions about your training and get a weekly recap and daily tip. Works like the Plexy spending tracker's Ask Plexy.</p>
   ${aiOn() ? `<div class="row between" style="margin-top:10px"><span class="small"><span class="ready fresh" style="padding:4px 10px"><i></i>Connected</span></span><button class="btn-sm btn-danger" data-a="aiOff">Turn off</button></div>`
     : `<label class="f">Passcode</label><div class="row"><input id="aiPassIn" type="password" autocomplete="current-password" placeholder="Your AI passcode"><button class="btn-sm btn-lime" style="min-height:48px" data-a="aiSave">Connect</button></div>`}</div>
+  <h2>Account</h2><div class="card">${AUTH ? `
+  <p class="small">Signed in as <b>${esc(AUTH.user)}</b>. Every change syncs to your account, so a new phone or a wiped browser gets it all back.</p>
+  <p class="small muted" style="margin-top:6px">${syncErr ? `Not synced: ${esc(syncErr)}` : AUTH.synced ? 'Last synced ' + new Date(AUTH.synced).toLocaleString() : 'Not synced yet.'}</p>
+  <div class="row" style="margin-top:10px"><button class="btn-sm grow" data-a="syncNow">Sync now</button><button class="btn-sm btn-ghost" data-a="acOut">Sign out</button></div>` : `
+  <p class="small muted">Make an account so your workouts are saved online, not only on this phone.</p>
+  <label class="f">Username</label><input id="acUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. anis">
+  <label class="f">Password</label><input id="acPass" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+  <div class="row" style="margin-top:10px"><button class="btn-sm btn-lime grow" style="min-height:48px" data-a="acUp">Create account</button><button class="btn-sm grow" style="min-height:48px" data-a="acIn">Sign in</button></div>`}</div>
   <h2>Your data</h2><div class="card">
-  <p class="small muted">Everything is stored on this device only. ${S.lastBackup ? 'Last backup: ' + new Date(S.lastBackup).toLocaleDateString() + '.' : 'No backup yet.'}</p>
+  <p class="small muted">${AUTH ? 'Saved on this device and in your account.' : 'Everything is stored on this device only.'} ${S.lastBackup ? 'Last backup: ' + new Date(S.lastBackup).toLocaleDateString() + '.' : 'No backup yet.'}</p>
   <button class="full" data-a="backup">Download backup (.json)</button>
   <button class="full" style="margin-top:8px" data-a="restore">Restore from backup</button>
   <button class="full" style="margin-top:8px" data-a="csv">Export all sets (.csv)</button>
@@ -1086,7 +1159,8 @@ function drawModal(){
     if (modal.edit) s.items.forEach(it => { const wk = it.sets.filter(work); sets += wk.length; wk.forEach(x => vol += disp(x.w || 0) * x.r); });
     const mins = s.end ? Math.round((s.end - s.start) / 60000) : null;
     const ups = s.items.filter(it => (cmp(it, lastFor(it.exId, s.start)) || {}).dir > 0).length;
-    h = head(modal.fresh ? 'Workout done' : esc(s.name)) + `<p class="muted">${esc(s.name)} · ${esc(niceDate(s.date))}${mins ? ` · ${mins} min` : ''}</p>
+    h = head(modal.fresh ? 'Workout done' : esc(s.name)) + `<p class="muted">${esc(s.name)} · ${esc(niceDate(s.date))}${esc(planNote(s))}${mins ? ` · ${mins} min` : ''}</p>
+      ${modal.edit ? `<label class="f">Date you did it</label><input type="date" data-in="sDate" data-id="${s.id}" value="${s.date}" max="${iso(new Date())}">` : ''}
       <div class="stats"><div class="stat"><span>Volume (${U()})</span><b data-count="${Math.round(vol)}" data-fmt="k">${Math.round(vol).toLocaleString()}</b></div>
         <div class="stat"><span>Sets</span><b data-count="${sets}">${sets}</b></div><div class="stat ${prs.length ? 'hot' : ''}"><span>PRs</span><b data-count="${prs.length}">${prs.length}</b></div></div>
       ${modal.fresh ? `<p>${ups ? `${ups} of ${s.items.length} lifts went up vs last time.` : s.items.every(it => !lastFor(it.exId, s.start)) ? 'First log for these lifts. Next time you will see what went up.' : 'Nothing went up this time. One flat day is not a plateau.'}</p>` : ''}
@@ -1173,7 +1247,9 @@ const A = {
   hideInstall: () => { S.hideInstall = true; save(); render(); },
   start: d => {
     const r = S.routines.find(x => x.id === d.r);
-    S.active = {id:uid(), routineId:r ? r.id : null, name:r ? r.name : 'Workout', date:iso(new Date()), start:Date.now(), end:null,
+    let p = d.p != null && d.p !== '' ? +d.p : selDay ?? dow(new Date());
+    if (!r || S.week[p] !== r.id) p = r ? S.week.indexOf(r.id) : -1;
+    S.active = {id:uid(), routineId:r ? r.id : null, planDay:p >= 0 ? p : null, name:r ? r.name : 'Workout', date:iso(new Date()), start:Date.now(), end:null,
       items:(r ? r.items : []).map(it => ({exId:it.exId, name:nm(it), alias:it.alias || null, primary:exInfo(it).primary, min:it.min, max:it.max,
         note:it.note || '', w0:it.w ?? null, rest:it.rest || null,
         sets:Array.from({length:Math.max(1, it.sets)}, () => ({w:null, r:null, done:false}))}))};
@@ -1262,8 +1338,8 @@ const A = {
   demo: d => openModal({t:'demo', id:d.id, name:d.name, back: modal && modal.t !== 'demo' ? modal : null}),
   flip: () => { if (flipIv){ clearInterval(flipIv); flipIv = null; } else drawModal(); },
   summary: d => openModal({t:'summary', id:d.id}),
-  delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); save(); closeModal();
-    toast(`Deleted ${gone.name}`, () => { S.sessions.splice(i, 0, gone); save(); render(); }); },
+  delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
+    toast(`Deleted ${gone.name}`, () => { S.sessions.splice(i, 0, gone); S.deleted = S.deleted.filter(z => z !== gone.id); save(); render(); }); },
   newRoutine: () => { const r = {id:uid(), name:'New routine', items:[]}; S.routines.push(r); save(); openModal({t:'routine', id:r.id}); },
   editRoutine: d => openModal({t:'routine', id:d.id}),
   delRoutine: () => { if (!confirm('Delete this routine? Past workouts stay.')) return; const id = modal.id;
@@ -1288,10 +1364,14 @@ const A = {
     S.custom.push(x); save(); indexLib(); render(); toast('Added ' + name);
   },
   units: d => { S.units = d.u; save(); render(); },
+  acIn: () => signIn(false),
+  acUp: () => signIn(true),
+  syncNow: async () => { await sync(); toast(syncErr || 'Synced'); },
+  acOut: async () => { if (!confirm('Sign out? Your data stays on this phone and in your account.')) return; try { await acct('account/logout'); } catch(e){} AUTH = null; storeAuth(); render(); },
   backup: () => { download(`plexy-fitness-backup-${iso(new Date())}.json`, JSON.stringify({...S, aiPass:''}), 'application/json'); S.lastBackup = Date.now(); save(); render(); },
   restore: () => $('#restoreFile').click(),
   csv: () => { if (!S.sessions.length){ toast('No workouts to export yet'); return; } download(`plexy-fitness-sets-${iso(new Date())}.csv`, toCSV(), 'text/csv'); },
-  reset: () => { if (confirm('Erase every routine and workout on this device? This cannot be undone. Download a backup first if you want one.')){ localStorage.removeItem(KEY); location.reload(); } },
+  reset: () => { if (confirm('Erase every routine and workout on this device? This cannot be undone. Download a backup first if you want one.')){ localStorage.removeItem(KEY); localStorage.removeItem(AUTH_KEY); location.reload(); } },
   restAdj: d => { rest.end += +d.d * 1000; rest.total = Math.max(1, rest.total + +d.d); if (rest.end < Date.now()) rest.end = Date.now(); tickRest(); },
   restStop: () => { clearInterval(rest.iv); $('#rest').hidden = true; },
 };
@@ -1304,6 +1384,9 @@ const IN = {
   rrest: t => { const v = num(t.value); curRoutine().items[t.dataset.k].rest = v ? Math.round(v) : null; save(); },
   rnote: t => { curRoutine().items[t.dataset.k].note = t.value; save(); },
   socMin: t => { modal.mins = t.value; },
+  sDate: t => { const x = S.sessions.find(z => z.id === t.dataset.id); if (!x || !t.value || t.value > iso(new Date())) return;
+    const shift = Math.round((new Date(t.value + 'T12:00') - new Date(x.date + 'T12:00')) / 864e5) * 864e5;
+    x.date = t.value; x.start += shift; if (x.end) x.end += shift; S.sessions.sort((a, b) => a.start - b.start); save(); },
   sNote: t => { const x = S.sessions.find(z => z.id === t.dataset.id); if (x){ x.note = t.value; save(); } },
   ew: t => { const x = S.sessions.find(z => z.id === modal.id), v = num(t.value); if (v != null){ x.items[t.dataset.i].sets[t.dataset.j].w = fromDisp(v); save(); } },
   er: t => { const x = S.sessions.find(z => z.id === modal.id), v = num(t.value); if (v){ x.items[t.dataset.i].sets[t.dataset.j].r = Math.round(v); save(); } },
@@ -1342,7 +1425,10 @@ $('#restoreFile').addEventListener('change', async e => {
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  sync();
 })();
+addEventListener('online', () => sync());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
 </script>
 </body>
 </html>
