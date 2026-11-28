@@ -1153,6 +1153,9 @@ function vProgress(){
   <h2>Export</h2><div class="card"><p class="small muted" style="margin-bottom:10px">A one-page report of your lifts, soccer, body weight and coach recap. Save it, send it, or print it to PDF.</p>
     <div class="row"><button class="grow" data-a="report">Save report</button><button class="grow" data-a="reportPrint">Print / PDF</button></div>
     <button class="full btn-ghost" style="margin-top:8px" data-a="csv">All sets (.csv)</button></div>
+  <h2>Export for AI</h2><div class="card"><p class="small muted" style="margin-bottom:10px">Your whole history in plain text: program, every workout and set, soccer, body weight, progress per lift. Paste it into ChatGPT, Claude or any AI and ask about your training.</p>
+    <button class="full btn-lime" data-a="aiCopy">Copy everything</button>
+    <div class="row" style="margin-top:8px"><button class="grow" data-a="aiFile">Save as .txt</button><button class="grow" data-a="aiPdf">Save as PDF</button></div></div>
   `}
   <p class="note">These are training guidelines from published research, not medical advice. If you're injured or unsure, talk to a doctor or coach.</p>`;
 }
@@ -1229,6 +1232,7 @@ function vSettings(){
   <button class="full" data-a="backup">Download backup (.json)</button>
   <button class="full" style="margin-top:8px" data-a="restore">Restore from backup</button>
   <button class="full" style="margin-top:8px" data-a="csv">Export all sets (.csv)</button>
+  <button class="full" style="margin-top:8px" data-a="aiCopy">Copy full history for AI</button>
   <button class="full" style="margin-top:8px" data-a="report">Progress report (.html)</button></div>
   <h2>Install on iPhone</h2><div class="card small"><ol class="steps"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li><span>Tap <b>Add to Home Screen</b>, then Add.</span></li><li>Open Plexy Fit from the Home Screen from now on.</li></ol>
   <p class="muted">Installed apps keep their data. In a plain Safari tab, iOS can clear it after about 7 days of not opening it.</p></div>
@@ -1407,6 +1411,45 @@ async function keepAwake(){
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ keepAwake(); if (rest.end > Date.now()){ clearInterval(rest.iv); rest.iv = setInterval(tickRest, 250); tickRest(); } } });
 
 /* ---------- export / backup ---------- */
+// Everything in one plain-text file, written so an AI (or a coach) can read the whole history without the app.
+function aiText(){
+  const L = [], w = kg => kg == null ? 'bodyweight' : `${fmtW(kg)} ${U()}`, set = x => `${x.wu ? 'W ' : ''}${x.w ? fmtW(x.w) : 'BW'}×${x.r}`;
+  const range = it => it.min === it.max ? `${it.min}` : `${it.min}-${it.max}`, lifts = S.sessions.filter(x => x.kind !== 'soccer'), soc = S.sessions.filter(x => x.kind === 'soccer');
+  const dayName = x => new Date(x.date + 'T12:00').toLocaleDateString('en-US', {weekday:'short'});
+  L.push(`# Plexy Fit training history`, `Exported ${new Date().toLocaleString('en-US')}.`, '',
+    `How to read this: weights are in ${U()}. A set is written weight×reps (BW = bodyweight, "W" in front = warm-up, not counted in progress). e1RM = estimated one-rep max (Epley formula). Effort is the 1-10 rating I gave the whole session. Workouts are listed oldest first.`, '');
+  L.push('## Summary', `- Lifting workouts logged: ${lifts.length}${lifts.length ? ` (${lifts[0].date} to ${lifts[lifts.length - 1].date})` : ''}`, `- Soccer practices logged: ${soc.length}`,
+    `- Weekly schedule: ${S.week.map((x, i) => `${DAYS[i]} ${x === 'soccer' ? 'soccer practice' : x ? (S.routines.find(r => r.id === x) || {name:'?'}).name : 'rest'}`).join(', ')}`,
+    `- Default rest between sets: ${fmtRest(S.rest)}`);
+  if (S.bw.length) L.push(`- Body weight log: ${S.bw.map(b => `${b.date} ${w(b.kg)}`).join('; ')}`);
+  L.push('', '## Current program');
+  for (const r of S.routines){
+    const days = S.week.map((x, i) => x === r.id ? DAYS_FULL[i] : '').filter(Boolean).join(', ') || 'not scheduled';
+    L.push(`### ${r.name} (${days})`);
+    for (const it of r.items){ const tg = target(it), x = exInfo(it);
+      L.push(`- ${nm(it)}${x.name && x.name !== nm(it) ? ` [${x.name}]` : ''}: ${it.sets} sets × ${range(it)} reps, start weight ${w(it.w ?? null)}, next session target ${tg.w == null ? 'bodyweight' : w(tg.w)} × ${tg.reps}${tg.bump ? ' (going up)' : ''}${x.primary && x.primary.length ? `; muscles: ${x.primary.join(', ')}` : ''}${it.note ? `; note: ${it.note}` : ''}${S.notes[it.exId] ? `; my setup note: ${S.notes[it.exId]}` : ''}`); }
+  }
+  const ids = [...new Set(lifts.flatMap(x => x.items.map(i => i.exId)))];
+  if (ids.length){
+    L.push('', '## Progress per lift', '| Lift | Sessions | First top set | Latest top set | Best top set | Best e1RM | PR sessions |', '| --- | --- | --- | --- | --- | --- | --- |');
+    for (const id of ids){ const h = history(id); if (!h.length) continue;
+      const best = h.reduce((a, b) => b.top.w > a.top.w + 1e-6 || (Math.abs(b.top.w - a.top.w) < 1e-6 && b.top.r > a.top.r) ? b : a), be = Math.max(0, ...h.map(z => z.e1 || 0));
+      const prn = h.filter(z => prsFor(z.it, z.s).length).length, f = z => `${z.top.w ? fmtW(z.top.w) : 'BW'}×${z.top.r} (${z.date})`;
+      L.push(`| ${nm(h[h.length - 1].it)} | ${h.length} | ${f(h[0])} | ${f(h[h.length - 1])} | ${f(best)} | ${be ? fmtW(be) + ' ' + U() : '–'} | ${prn} |`); }
+  }
+  const ins = insights();
+  if (ins.length) L.push('', '## What the app currently suggests', ...ins.map(x => `- ${x.h}: ${x.t}`));
+  L.push('', '## Full workout log');
+  for (const x of S.sessions){
+    if (x.kind === 'soccer'){ L.push('', `### ${x.date} ${dayName(x)} · Soccer practice${x.mins ? ` · ${x.mins} min` : ''}${x.rpe ? ` · effort ${x.rpe}/10` : ''}`); if (x.note) L.push(`Note: ${x.note}`); continue; }
+    const t = sessTotals(x);
+    L.push('', `### ${x.date} ${dayName(x)} · ${x.name}${planNote(x)}${t.mins ? ` · ${t.mins} min` : ''}${x.rpe ? ` · effort ${x.rpe}/10` : ''} · ${t.sets} working sets · volume ${t.vol.toLocaleString('en-US')} ${U()}`);
+    if (x.note) L.push(`Note: ${x.note}`);
+    for (const it of x.items){ const pr = it.sets.some(work) ? prsFor(it, x) : [], e = bestE1(it);
+      L.push(`- ${nm(it)}: ${it.sets.map(set).join(', ')}${e ? ` (best e1RM ${fmtW(e)})` : ''}${pr.length ? ` — ${pr.join(', ')}` : ''}`); }
+  }
+  return L.join('\n') + '\n';
+}
 function download(name, text, type){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -1481,6 +1524,11 @@ const A = {
     if (!win){ A.report(); return; }
     win.document.write(reportHTML()); win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch(e){} }, 400);
   },
+  aiCopy: async () => { try { await navigator.clipboard.writeText(aiText()); toast('Copied. Paste it into any AI chat.'); } catch(e){ A.aiFile(); } },
+  aiFile: () => { download(`plexy-fit-history-${iso(new Date())}.txt`, aiText(), 'text/plain'); toast('History saved'); },
+  aiPdf: () => { const win = window.open('', '_blank'); if (!win){ A.aiFile(); return; }
+    win.document.write(`<!doctype html><meta charset="utf-8"><title>Plexy Fit history</title><pre style="white-space:pre-wrap;font:12px/1.45 ui-monospace,Menlo,monospace;margin:24px">${esc(aiText())}</pre>`);
+    win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch(e){} }, 400); },
   logSoccer: () => openModal({t:'soccerLog', mins:S.lastSocMin || 90, rpe:null}),
   socRpe: d => { modal.rpe = +d.v; drawModal(); },
   saveSoccer: () => { const t = Date.now(), mins = Math.max(0, Math.round(num(modal.mins) || 0));
