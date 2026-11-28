@@ -129,6 +129,16 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .cmp-head{font-size:12px;color:var(--muted);font-weight:700;padding:0 2px 6px} .cmp-head span:first-child{display:none}
 .cmp-row{padding:10px 2px;border-top:1px solid var(--line)} .cmp-name{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
 .cmp-row b{display:block;font-size:15px} .cmp-row small{color:var(--muted);font-size:12px}
+.year h3{font-size:22px;margin:2px 0 12px}
+.ymonths{position:relative;height:14px;font-size:10px;color:var(--muted)} .ymonths span{position:absolute;top:0}
+.ygrid{display:grid;grid-template-rows:repeat(7,auto);grid-auto-flow:column;gap:2px}
+.ygrid i{aspect-ratio:1;border-radius:2px;background:var(--panel2);display:block}
+.ygrid .lift,.ylegend .lift{background:var(--p2)} .ygrid .pr,.ylegend .pr{background:#f472b6} .ygrid .soccer,.ylegend .soccer{background:var(--warn)}
+.ygrid .off{visibility:hidden} .ygrid .future{opacity:.35}
+.ylegend{display:flex;justify-content:flex-end;gap:12px;font-size:11px;color:var(--muted);margin-top:8px} .ylegend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.ystats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.ystats div{background:var(--panel2);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px}
+.ystats b{font-size:22px;letter-spacing:-.02em} .ystats b.hi{color:var(--p2)} .ystats span{font-size:12px;color:var(--muted)}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph{position:relative;aspect-ratio:1;background:#fff;display:grid;place-items:center;font-size:40px}
@@ -975,6 +985,36 @@ function compareHTML(a, b){ // a = older, b = newer
       return `<div class="cmp-row"><div class="cmp-name">${esc(nm(ib || ia))}${c ? arrow(c) : `<span class="pill">${ib ? 'New' : 'Skipped'}</span>`}</div><div>${cell(ia)}</div><div>${cell(ib)}</div></div>`; }).join('')}
     <p class="note" style="margin-top:10px">Top set = heaviest set, then most reps. Arrows compare the newer workout with the older one.</p>`;
 }
+function yearCard(){ // year in review: a day grid from Jan to Dec + headline stats
+  const now = new Date(), y = now.getFullYear(), a = `${y}-01-01`, z = `${y}-12-31`, today = iso(now);
+  const ss = S.sessions.filter(x => x.date >= a && x.date <= z), lifts = ss.filter(x => x.kind !== 'soccer');
+  if (!ss.length) return '';
+  const day = {}, mon = Array(12).fill(0); let vol = 0, prs = 0;
+  for (const x of ss){
+    const k = day[x.date] = day[x.date] || {};
+    if (x.kind === 'soccer'){ k.soccer = 1; continue; }
+    k.lift = 1; mon[+x.date.slice(5, 7) - 1]++;
+    for (const it of x.items){ if (!it.sets.some(work)) continue; if (prsFor(it, x).length){ prs++; k.pr = 1; } // one record per lift per workout, even if it's a weight and an e1RM PR
+      for (const st of it.sets.filter(work)) vol += disp(st.w || 0) * st.r; }
+  }
+  // weeks in a row with any session (lifting or soccer), counting back from this week (or last week if this one is still empty)
+  const wkHas = k => { const m = addDays(monday(now), -7 * k), b = iso(m), e = iso(addDays(m, 7)); return S.sessions.some(x => x.date >= b && x.date < e); };
+  let streak = 0; for (let k = wkHas(0) ? 0 : 1; wkHas(k); k++) streak++;
+  const first = new Date(Math.max(new Date(y, 0, 1), new Date(lifts.length ? lifts[0].date + 'T12:00' : now))), perWk = r1(lifts.length / Math.max(1, (now - first) / (7 * 864e5)));
+  const best = mon.indexOf(Math.max(...mon)), M = i => new Date(y, i, 1).toLocaleDateString(undefined, {month:'short'});
+  const start = monday(new Date(y, 0, 1)), weeks = Math.round((addDays(monday(new Date(y, 11, 31)), 7) - start) / (7 * 864e5));
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++){ const d = iso(addDays(start, i)), k = day[d];
+    cells += `<i class="${d < a || d > z ? 'off' : d > today ? 'future' : k ? (k.pr ? 'pr' : k.lift ? 'lift' : 'soccer') : ''}"></i>`; }
+  const months = Array.from({length:12}, (_, m) => `<span style="left:${Math.round((new Date(y, m, 1) - start) / (7 * 864e5)) / weeks * 100}%">${M(m)}</span>`).join('');
+  const fmt = new Intl.NumberFormat(undefined, {notation:'compact', maximumFractionDigits:1});
+  return `<div class="card year"><div class="eyebrow">${y}</div><h3>${lifts.length} workout${lifts.length === 1 ? '' : 's'} this year</h3>
+    <div class="ymonths">${months}</div><div class="ygrid" style="grid-template-columns:repeat(${weeks},1fr)">${cells}</div>
+    <div class="ylegend"><span><i class="lift"></i>Workout</span><span><i class="pr"></i>PR day</span><span><i class="soccer"></i>Soccer</span></div>
+    <div class="ystats"><div><b class="hi">${streak} week${streak === 1 ? '' : 's'}</b><span>Current streak</span></div><div><b>${perWk}</b><span>Workouts per week</span></div>
+      <div><b>${fmt.format(Math.round(vol))} ${U()}</b><span>Lifted this year</span></div><div><b>${prs}</b><span>Personal records</span></div></div>
+    ${mon[best] ? `<p class="small muted" style="margin-top:10px">Best month: ${new Date(y, best, 1).toLocaleDateString(undefined, {month:'long'})} · ${mon[best]} workout${mon[best] === 1 ? '' : 's'}</p>` : ''}</div>`;
+}
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
   for (const r of S.routines) for (const it of r.items){
@@ -1101,6 +1141,7 @@ function vProgress(){
     <div class="row"><input id="bwIn" inputmode="decimal" placeholder="Today's weight (${U()})" value=""><button class="btn-sm" style="min-height:48px" data-a="logBw">Log</button></div>
     ${S.bw.length ? `<div class="row between small" style="margin:12px 0 4px"><span class="muted">Latest</span><b>${fmtW(S.bw[S.bw.length - 1].kg)} ${U()} · ${esc(niceDate(S.bw[S.bw.length - 1].date))}</b></div>${chart(S.bw.map(b => ({date:b.date, e1:b.kg})), 320, 110, 'Body weight trend')}` : '<p class="muted small" style="margin-top:10px">Weigh in once or twice a week, same time of day. The trend matters more than any single day.</p>'}</div>
   ` : `
+  ${yearCard()}
   ${(() => { const rs = S.routines.filter(r => S.sessions.filter(x => x.routineId === r.id).length > 1);
     return rs.length ? `<h2>Compare weeks</h2><div class="card">${rs.map(r => `<div class="list-item tap" data-a="compare" data-rid="${r.id}">${sq(routineGroup(r.name))}<div class="grow"><div style="font-weight:600">${esc(r.name)}</div>
       <div class="muted small">Latest vs the time before · ${S.sessions.filter(x => x.routineId === r.id).length} logged</div></div><span class="section-link">⇄</span></div>`).join('')}</div>` : ''; })()}
