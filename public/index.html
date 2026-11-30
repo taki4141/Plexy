@@ -153,6 +153,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .wprog{display:flex;align-items:center;gap:12px;margin-top:8px} .wprog .meterbar{flex:1;margin:0} .wprog span{font-size:13px;color:var(--muted);white-space:nowrap} .wprog b{color:var(--ink)}
 .addhere{display:block;width:100%;min-height:36px;margin:-4px 0 8px;padding:6px;border:1px dashed var(--line2);background:none;color:var(--muted);font-size:13px;font-weight:600}
 .card.just{animation:flash .9s ease-out;border-color:var(--p)}
+.winput{width:64px;min-height:40px;text-align:center;padding:6px;font-weight:700}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -809,8 +810,11 @@ const arrow = c => !c ? '<span class="pill">First log</span>' :
   `<span class="arrow ${c.dir > 0 ? 'up' : c.dir < 0 ? 'down' : 'flat'}">${c.dir > 0 ? '▲' : c.dir < 0 ? '▼' : '–'} ${esc(c.txt)}</span>`;
 
 // The weight and reps to aim for next time, from the same double-progression rule as suggest().
+// A weight you set by hand for an exercise (Weights screen) wins everywhere until you log that exercise again.
+function setW(exId){ const o = (S.wset || {})[exId]; if (!o) return null; const h = history(exId); return h.length && h[h.length - 1].s.start > o.t ? null : o.kg; }
 function target(it){
-  const range = it.min === it.max ? `${it.min}` : `${it.min}–${it.max}`, prev = lastFor(it.exId);
+  const range = it.min === it.max ? `${it.min}` : `${it.min}–${it.max}`, prev = lastFor(it.exId), o = setW(it.exId);
+  if (o != null) return {w: o, reps: range, bump: false, set: true};
   const ds = prev ? prev.sets.filter(work) : [];
   if (!ds.length) return {w: it.w ?? null, reps: range, bump: false};
   const t = topSet(prev);
@@ -1083,7 +1087,7 @@ function weightsCard(){ // each planned lift: first logged weight -> next sessio
   }
   if (!rows.length) return '';
   rows.sort((a, b) => b.gain - a.gain);
-  return `<h2>Your weights</h2><div class="card">${rows.map(x => `<div class="list-item tap" data-a="demo" data-id="${esc(x.it.exId)}" data-name="${esc(nm(x.it))}">${sq(groupOf(x.it))}<div class="grow"><div style="font-weight:600">${esc(nm(x.it))}</div>
+  return `<div class="row between" style="margin-top:28px"><h2 style="margin:0">Your weights</h2><button class="btn-sm" data-a="weights">Edit</button></div><div class="card" style="margin-top:12px">${rows.map(x => `<div class="list-item tap" data-a="demo" data-id="${esc(x.it.exId)}" data-name="${esc(nm(x.it))}">${sq(groupOf(x.it))}<div class="grow"><div style="font-weight:600">${esc(nm(x.it))}</div>
     <div class="muted small">${fmtW(x.first)} → <b style="color:var(--ink)">${fmtW(x.next)} ${U()}</b> next time${x.bump ? ' · going up' : ''}</div></div>
     ${x.gain >= .5 ? `<span class="arrow up">▲ +${r1(x.gain)} ${U()}</span>` : '<span class="arrow flat">– same</span>'}</div>`).join('')}
     <p class="note" style="margin-top:8px">From your starting weight to what the app will load next session.</p></div>`;
@@ -1097,7 +1101,8 @@ function recapCard(rc, label){
 function placeholder(it, j, prev){
   const p = j > 0 && it.sets[j - 1];
   if (p && p.done && !p.wu) return {w:p.w, r:p.r}; // copy the set before, unless it was a warm-up
-  const ps = prev && (prev.sets[j] || prev.sets[prev.sets.length - 1]), tg = prev && target(it);
+  const ps = prev && (prev.sets[j] || prev.sets[prev.sets.length - 1]), tg = prev && target(it), o = setW(it.exId);
+  if (o != null) return {w:o, r:ps ? ps.r : null}; // the weight you set on the Weights screen
   if (tg && tg.bump) return {w:tg.w, r:it.min}; // hit the top of the range last time: weight goes up automatically
   return ps ? {w:ps.w, r:ps.r} : {w:it.w0 ?? null, r:null};
 }
@@ -1145,6 +1150,7 @@ function vWeek(){
     return `<details class="up-day"><summary class="list-item tap">${sq(routineGroup(r.name))}<div class="grow"><b>${esc(r.name)}</b><div class="muted small">${label}</div></div>${(n => n ? `<span class="small" style="color:var(--p2)">▲ ${n} heavier</span>` : '')(r.items.filter(it => upBy(it.w ?? null, target(it).w)).length)}<span class="chev">›</span></summary>
       ${r.items.map(it => `<div class="list-item small" style="padding-left:12px"><div class="grow">${esc(nm(it))}</div><span class="muted">${it.sets} × ${targetTxt(it)}</span></div>`).join('')}</details>`; }).join('')}
     <p class="note" style="margin-top:8px">Weights update on their own: hit the top of the rep range on every set and the next session goes up. ▲ = heavier than where you started.</p></div>
+  <button class="full" style="margin-top:10px" data-a="weights">Edit weights for the whole program</button>
   <h2>Schedule</h2><div class="card">${DAYS_FULL.map((d, i) => `<div class="list-item"><div class="grow" style="font-weight:${i === today ? 700 : 500}">${d}${i === today ? ' <span class="pill">Today</span>' : ''}</div>
     <div style="width:52%"><select data-ch="day" data-i="${i}">${opts(S.week[i])}</select></div></div>`).join('')}</div>
   <h2>Routines</h2>
@@ -1378,6 +1384,18 @@ function drawModal(){
       <label class="f">How hard was it?</label>${rpeBtns(modal.rpe, 'socRpe')}
       <p class="note">Effort × minutes gives your training load (session-RPE). It shows on Progress next to your lifting.</p>
       <div style="margin-top:14px"><button class="btn-primary btn-lime" data-a="saveSoccer">Save practice</button></div>`;
+  }
+  if (modal.t === 'weights'){
+    const seen = new Map(); S.routines.forEach(r => r.items.forEach(it => { if (!seen.has(it.exId)) seen.set(it.exId, {it, days:[]}); }));
+    S.week.forEach((w, i) => { const r = S.routines.find(x => x.id === w); if (r) r.items.forEach(it => seen.get(it.exId).days.push(DAYS[i])); });
+    h = head('Weights') + `<p class="muted small" style="margin:-4px 0 12px">What each exercise starts at next time, on every day it's in. Logging it again picks up from what you lift, and weights keep going up on their own.</p>
+      <div class="card">${[...seen.entries()].map(([id, {it, days}]) => { const tg = target(it);
+        return `<div class="list-item">${sq(groupOf(it))}<div class="grow"><div style="font-weight:600">${esc(nm(it))}</div><div class="muted small">${[...new Set(days)].join(', ') || 'not scheduled'}${tg.set ? ' · set by you' : ''}</div></div>
+          <button class="btn-icon btn-sm" data-a="wstep" data-id="${esc(id)}" data-d="-1" aria-label="Lighter">−</button>
+          <input class="winput" data-ch="wset" data-id="${esc(id)}" inputmode="decimal" value="${tg.w == null ? '' : disp(tg.w)}" placeholder="BW" aria-label="${esc(nm(it))} weight (${U()})">
+          <button class="btn-icon btn-sm" data-a="wstep" data-id="${esc(id)}" data-d="1" aria-label="Heavier">+</button></div>`; }).join('')}</div>
+      <p class="note" style="margin-top:8px">Weights in ${U()}. − / + change by ${inc()} ${U()}. Clear a box to go back to the app's suggestion.</p>
+      <button class="btn-primary nostep" style="margin-top:12px" data-a="close">Done</button>`;
   }
   if (modal.t === 'preview'){
     const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
@@ -1660,6 +1678,9 @@ const A = {
     openModal({t:'compare', rid:x.routineId, name:x.name, a:o.id, b:x.id, back: modal && modal.t === 'summary' ? modal : null}); },
   wk: d => { selWk = Math.max(-12, Math.min(8, selWk + +d.d)); selDay = selWk === 0 && (selDay ?? dow(new Date())) === dow(new Date()) ? null : selDay ?? dow(new Date()); render(); buzz(); },
   preview: d => openModal({t:'preview', r:d.r, p:d.p}),
+  weights: () => openModal({t:'weights'}),
+  wstep: d => { const it = S.routines.flatMap(r => r.items).find(x => x.exId === d.id), cur = target(it).w;
+    (S.wset || (S.wset = {}))[d.id] = {kg: fromDisp(Math.max(0, r1((cur == null ? 0 : disp(cur)) + inc() * +d.d))), t: Date.now()}; save(); drawModal(); buzz(); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
@@ -1721,6 +1742,7 @@ const IN = {
 const CH = {
   day: t => { S.week[t.dataset.i] = t.value || null; save(); render(); },
   rest: t => { S.rest = +t.value; save(); },
+  wset: t => { const v = num(t.value), w = S.wset || (S.wset = {}); if (v == null) delete w[t.dataset.id]; else w[t.dataset.id] = {kg:fromDisp(v), t:Date.now()}; save(); drawModal(); },
   cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
   libm: t => { libM = t.value; renderLibList(); }, libe: t => { libE = t.value; renderLibList(); },
   pickm: t => { libM = t.value; renderPickList(); }, picke: t => { libE = t.value; renderPickList(); },
