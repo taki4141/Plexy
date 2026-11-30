@@ -151,6 +151,8 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .ystats div{background:var(--panel2);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .ystats b{font-size:22px;letter-spacing:-.02em} .ystats b.hi{color:var(--p2)} .ystats span{font-size:12px;color:var(--muted)}
 .wprog{display:flex;align-items:center;gap:12px;margin-top:8px} .wprog .meterbar{flex:1;margin:0} .wprog span{font-size:13px;color:var(--muted);white-space:nowrap} .wprog b{color:var(--ink)}
+.addhere{display:block;width:100%;min-height:36px;margin:-4px 0 8px;padding:6px;border:1px dashed var(--line2);background:none;color:var(--muted);font-size:13px;font-weight:600}
+.card.just{animation:flash .9s ease-out;border-color:var(--p)}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -403,6 +405,7 @@ const PROGRAM = [
   ['Pull', [
     ['Lat pulldown', 'Wide-Grip Lat Pulldown', 4, 8, 10, 75],
     ['Low row', 'Seated Cable Rows', 3, 8, 10, 80],
+    ['Straight-arm pulldown', 'Straight-Arm Pulldown', 3, 10, 12, null],
     ['Face pull', 'Face Pull', 3, 12, 15, 25],
     ['DB curl', 'Dumbbell Bicep Curl', 3, 10, 10, 25],
     ['Hammer curl', 'Hammer Curls', 2, 10, 12, 20],
@@ -740,12 +743,19 @@ function seedProgram(){
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   if (S.rest === 90) S.rest = 120;
-  S.prog = 4; save();
+  S.prog = 5; save();
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump};
+}
+// v5: Straight-arm pulldown on Pull, right after Low row (skipped if you already have it or renamed things)
+function addStraightArm(){
+  const r = S.routines.find(x => x.name === 'Pull'), i = r ? r.items.findIndex(it => it.alias === 'Low row') : -1;
+  if (i >= 0 && !r.items.some(it => it.alias === 'Straight-arm pulldown'))
+    r.items.splice(i + 1, 0, progItem(PROGRAM.find(p => p[0] === 'Pull')[1].find(t => t[0] === 'Straight-arm pulldown')));
+  S.prog = 5; save();
 }
 // v4: Wednesday "Upper Weak Points". Each lift starts at the weight the app already has for it (next-session target if logged, else its planned weight), not the listed numbers.
 function addWeakPoints(){
@@ -976,7 +986,8 @@ function vToday(){
         ${(e => `<div class="metric"><span>${e.from === 'routine' ? 'Usual time' : 'Est. time'}</span><b data-count="${e.m}" data-suf="m">${e.m}m</b></div>`)(estMins(r))}</div>
       ${selWk > 0 ? '' : `<div class="meterbar"><i style="width:${planned ? Math.min(100, doneDays / planned * 100) : 0}%"></i></div>
       <div class="foot"><span>${selWk === 0 ? 'This week' : 'That week'}</span><span><b>${doneDays}</b> of ${planned} days done</span></div>`}
-      <div style="margin-top:10px">${r.items.map(it => `<div class="list-item tap" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow">${esc(nm(it))}</div><span class="muted small">${it.sets} × ${targetTxt(it)}</span><span class="chev">›</span></div>`).join('') || '<p class="muted">No exercises yet. Add some in Week.</p>'}</div>
+      <div style="margin-top:10px">${r.items.map(it => `<div class="list-item tap" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow">${esc(nm(it))}</div><span class="muted small">${it.sets} × ${targetTxt(it)}</span><span class="chev">›</span></div>`).join('') || '<p class="muted">No exercises yet.</p>'}</div>
+      <button class="btn-sm" style="margin:2px 0 10px;background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.12)" data-a="editRoutine" data-id="${r.id}">+ Add or edit exercises</button>
       <div class="scan-line"></div>
       <div class="row" style="gap:10px"><button class="btn-ghost" style="flex:1;min-height:54px;background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.12)" data-a="preview" data-r="${r.id}" data-p="${d}">Preview</button>
       <button class="btn-primary btn-lime" style="flex:2" data-a="start" data-r="${r.id}" data-p="${d}">${doneD ? 'Do it again' : doneToday.length ? 'Start another' : isToday ? 'Start workout' : 'Start now'}</button></div></div>`;
@@ -1326,9 +1337,10 @@ function drawModal(){
   }
   if (modal.t === 'routine'){
     const r = S.routines.find(x => x.id === modal.id);
+    const added = modal.added; modal.added = null; // flash the new exercise once
     h = head('Edit routine') + `<label class="f">Name</label><input data-in="rname" value="${esc(r.name)}">
       <h3 style="margin-top:16px">Exercises</h3>
-      ${r.items.map((it, k) => `<div class="card" style="padding:12px"><div class="row"><div class="grow tap" style="font-weight:600" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${esc(nm(it))} <span class="up small">ⓘ</span></div>
+      ${r.items.map((it, k) => `<div class="card ${added === k ? 'just' : ''}" style="padding:12px"><div class="row"><div class="grow tap" style="font-weight:600" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${esc(nm(it))} <span class="up small">ⓘ</span></div>
         <button class="btn-icon btn-sm" data-a="rMove" data-k="${k}" data-d="-1" ${k ? '' : 'disabled'} aria-label="Move up">↑</button>
         <button class="btn-icon btn-sm" data-a="rMove" data-k="${k}" data-d="1" ${k < r.items.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
         <button class="btn-icon btn-sm btn-danger" data-a="rDel" data-k="${k}" aria-label="Remove">✕</button></div>
@@ -1337,13 +1349,15 @@ function drawModal(){
         <div class="grow"><label class="f" style="margin-top:0">Rep max</label><input data-in="rf" data-f="max" data-k="${k}" inputmode="numeric" value="${it.max}"></div></div>
         <div class="row" style="margin-top:8px"><div class="grow"><label class="f" style="margin-top:0">Start ${U()}</label><input data-in="rw" data-k="${k}" inputmode="decimal" placeholder="none" value="${it.w == null ? '' : disp(it.w)}"></div>
         <div class="grow"><label class="f" style="margin-top:0">Rest (sec)</label><input data-in="rrest" data-k="${k}" inputmode="numeric" placeholder="auto ${restFor(it)}" value="${it.rest || ''}"></div></div>
-        <label class="f">Note</label><input data-in="rnote" data-k="${k}" placeholder="e.g. seat 4, pin 25" value="${esc(it.note || '')}"></div>`).join('') || '<p class="muted">No exercises yet.</p>'}
+        <label class="f">Note</label><input data-in="rnote" data-k="${k}" placeholder="e.g. seat 4, pin 25" value="${esc(it.note || '')}"></div>
+        ${k < r.items.length - 1 ? `<button class="addhere" data-a="pick" data-for="routine" data-at="${k + 1}">+ Add exercise here</button>` : ''}`).join('') || '<p class="muted">No exercises yet.</p>'}
       <button class="full" data-a="pick" data-for="routine">+ Add exercise</button>
       <div style="margin-top:12px"><button class="btn-primary nostep" data-a="close">Done</button></div>
       <button class="full btn-danger" style="margin-top:10px" data-a="delRoutine">Delete routine</button>`;
   }
   if (modal.t === 'pick'){
-    h = head('Add exercise', '') + filtersHTML('pick') + `<div class="card" id="pickres"></div>`;
+    const pr = modal.for === 'routine' && S.routines.find(z => z.id === modal.back.id), at = pr && (modal.at == null || modal.at === '' ? pr.items.length : +modal.at);
+    h = head(pr ? `Add to ${esc(pr.name)}` : 'Add exercise', '') + (pr && at > 0 ? `<p class="muted small" style="margin:-4px 0 10px">Goes after ${esc(nm(pr.items[at - 1]))}</p>` : '') + filtersHTML('pick') + `<div class="card" id="pickres"></div>`;
     $('#sheet').innerHTML = h; renderPickList(); return;
   }
   if (modal.t === 'startPick'){
@@ -1368,7 +1382,7 @@ function drawModal(){
   if (modal.t === 'preview'){
     const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
     const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
-    h = head(esc(r.name)) + `<p class="muted">${r.items.length} exercises · ${totalSets} sets · ${(e => `about ${e.m} min ${e.from === 'routine' ? `(your usual for ${esc(r.name)})` : e.from === 'pace' ? '(from your pace in past workouts)' : '(rough guess until you log a workout)'}`)(estMins(r))}. Nothing is logged until you start.</p>
+    h = head(esc(r.name), `<button class="btn-sm btn-ghost" data-a="editRoutine" data-id="${r.id}">Edit</button>`) + `<p class="muted">${r.items.length} exercises · ${totalSets} sets · ${(e => `about ${e.m} min ${e.from === 'routine' ? `(your usual for ${esc(r.name)})` : e.from === 'pace' ? '(from your pace in past workouts)' : '(rough guess until you log a workout)'}`)(estMins(r))}. Nothing is logged until you start.</p>
       <div class="card">${r.items.map(it => { const prev = lastFor(it.exId), t = prev && topSet(prev), notes = [it.note, S.notes[it.exId]].filter(Boolean);
         return `<div class="pv"><div class="list-item tap" style="padding:0" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow"><div style="font-weight:600">${esc(nm(it))}</div>
           <div class="small">${it.sets} × ${targetTxt(it)}</div><div class="muted small">${t ? `Last: ${t.w ? fmtW(t.w) + ' ' + U() : 'BW'} × ${t.r} · ${esc(niceDate(history(it.exId).pop().date))}` : 'Not logged yet'}</div></div><span class="chev">›</span></div>
@@ -1651,13 +1665,13 @@ const A = {
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
     toast(`Deleted ${gone.name}`, () => { S.sessions.splice(i, 0, gone); S.deleted = S.deleted.filter(z => z !== gone.id); save(); render(); }); },
   newRoutine: () => { const r = {id:uid(), name:'New routine', items:[]}; S.routines.push(r); save(); openModal({t:'routine', id:r.id}); },
-  editRoutine: d => openModal({t:'routine', id:d.id}),
+  editRoutine: d => openModal({t:'routine', id:d.id, back: modal && modal.t === 'preview' ? modal : null}),
   delRoutine: () => { if (!confirm('Delete this routine? Past workouts stay.')) return; const id = modal.id;
     S.routines = S.routines.filter(r => r.id !== id); S.week = S.week.map(w => w === id ? null : w); save(); closeModal(); },
   rMove: d => { const a = curRoutine().items, i = +d.k, j = i + +d.d; [a[i], a[j]] = [a[j], a[i]]; save(); drawModal(); },
   rDel: d => { const r = curRoutine(), k = +d.k, [it] = r.items.splice(k, 1); save(); drawModal();
     toast(`Removed ${nm(it)}`, () => { r.items.splice(k, 0, it); save(); if (modal && modal.t === 'routine') drawModal(); }); },
-  pick: d => { libQ = ''; libM = ''; libE = ''; const back = modal; openModal({t:'pick', for:d.for, back}); },
+  pick: d => { libQ = ''; libM = ''; libE = ''; const back = modal; openModal({t:'pick', for:d.for, at:d.at, back}); },
   pickEx: d => {
     const x = LIBMAP[d.id]; if (!x) return;
     if (modal.for === 'swap'){
@@ -1666,7 +1680,8 @@ const A = {
       it.sets.forEach(st => { if (!st.done){ st.w = null; st.r = null; } }); save(); closeModal(); toast('Swapped to ' + x.name); return;
     }
     if (modal.for === 'workout'){ S.active.items.push({exId:x.id, name:x.name, primary:x.primary, min:8, max:12, sets:[0,0,0].map(() => ({w:null, r:null, done:false}))}); save(); closeModal(); toast(x.name + ' added'); return; }
-    const back = modal.back; S.routines.find(r => r.id === back.id).items.push({exId:x.id, name:x.name, primary:x.primary, sets:3, min:8, max:12}); save(); openModal(back);
+    const back = modal.back, r = S.routines.find(z => z.id === back.id), at = modal.at == null || modal.at === '' ? r.items.length : +modal.at;
+    r.items.splice(at, 0, {exId:x.id, name:x.name, primary:x.primary, sets:3, min:8, max:12}); save(); back.added = at; openModal(back); toast(`Added ${x.name}. Set its sets and reps below.`);
   },
   addCustom: () => {
     const name = $('#cName').value.trim(); if (!name){ toast('Give it a name'); return; }
@@ -1734,7 +1749,7 @@ $('#restoreFile').addEventListener('change', async e => {
   render();
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
-  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); }
+  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
