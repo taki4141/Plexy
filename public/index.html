@@ -120,7 +120,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .tap:active{transform:scale(.985)}
 .regions{display:flex;gap:8px;overflow-x:auto;margin:18px -16px 0;padding:2px 16px 4px;scrollbar-width:none} .regions::-webkit-scrollbar{display:none}
 .rg{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:70px;min-height:0;padding:10px 8px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
-.rg .sq{width:40px;height:40px;font-size:20px} .rg b{color:var(--p2)}
+.rg .sq{width:40px;height:40px} .rg b{color:var(--p2)}
 .rg.on{border-color:var(--p);color:var(--ink);background:var(--p-soft)}
 .cmp-tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px}
 .cmp-tot div{background:var(--panel2);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;gap:2px}
@@ -139,9 +139,10 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .ystats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .ystats div{background:var(--panel2);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .ystats b{font-size:22px;letter-spacing:-.02em} .ystats b.hi{color:var(--p2)} .ystats span{font-size:12px;color:var(--muted)}
+.wprog{display:flex;align-items:center;gap:12px;margin-top:8px} .wprog .meterbar{flex:1;margin:0} .wprog span{font-size:13px;color:var(--muted);white-space:nowrap} .wprog b{color:var(--ink)}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
-.excard .ph{position:relative;aspect-ratio:1;background:#fff;display:grid;place-items:center;font-size:40px}
+.excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
 .excard .ph img{width:100%;height:100%;object-fit:cover}
 .excard .bm{position:absolute;top:6px;left:6px;width:36px;height:36px;min-height:0;padding:0;border-radius:12px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;backdrop-filter:blur(6px)}
 .excard .bm.on{background:var(--grad);color:#fff}
@@ -266,7 +267,8 @@ main.anim .weeks div{animation:growY .3s cubic-bezier(.2,.8,.2,1) both}
 .seg button{flex:1;border:0;background:none;min-height:38px;padding:6px 11px;font-size:14px;font-weight:600;color:var(--muted)}
 .seg button.on{background:var(--ink);color:var(--bg)}
 .chev{color:var(--muted);font-size:20px;line-height:1;margin-left:2px}
-.sq{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:19px;flex:none;background:color-mix(in srgb,var(--c,#888) 20%,var(--panel2))}
+.sq svg{width:21px;height:21px} .excard .ph svg{width:44px;height:44px}
+.sq{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:19px;flex:none;color:var(--c,#888);background:color-mix(in srgb,var(--c,#888) 20%,var(--panel2))}
 .panel .sq{background:color-mix(in srgb,var(--c,#888) 22%,rgba(255,255,255,.06))}
 .meterbar{height:8px;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden;margin:4px 0 8px}
 .meterbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#a78bfa,#8b5cf6);transform-origin:left}
@@ -518,11 +520,16 @@ function indexLib(){
 }
 const exInfo = it => LIBMAP[it.exId] || {id:it.exId, name:it.name, primary:it.primary||[], secondary:[], equipment:'', instructions:[], images:[]};
 // Colored icon squares by muscle group (same style as the Plexy spending tracker's category icons)
-const GROUPS = {push:['#a78bfa','💪'], pull:['#60a5fa','🪢'], arms:['#f472b6','💪'], legs:['#34d399','🦵'], core:['#fbbf24','🔥'], soccer:['#fbbf24','⚽'], other:['#8e8e96','🏋️']};
+// One line icon per kind, tinted by muscle group (emoji looked inconsistent across phones)
+const ICON = {
+  lift:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  ball:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8.2l3.4 2.5-1.3 3.9H9.9l-1.3-3.9z" fill="currentColor"/></svg>',
+  star:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'};
+const GROUPS = {push:['#a78bfa','lift'], pull:['#60a5fa','lift'], arms:['#f472b6','lift'], legs:['#34d399','lift'], core:['#fbbf24','lift'], soccer:['#fbbf24','ball'], other:['#8e8e96','lift']};
 const MUSCLE_GROUP = {chest:'push', shoulders:'push', triceps:'push', lats:'pull', 'middle back':'pull', traps:'pull', 'lower back':'pull', biceps:'arms', forearms:'arms',
   quadriceps:'legs', hamstrings:'legs', glutes:'legs', calves:'legs', adductors:'legs', abductors:'legs', abdominals:'core'};
 const groupOf = it => MUSCLE_GROUP[(exInfo(it).primary || [])[0]] || 'other';
-const sq = g => `<span class="sq" style="--c:${GROUPS[g][0]}">${GROUPS[g][1]}</span>`;
+const sq = g => `<span class="sq" style="--c:${GROUPS[g][0]}">${ICON[GROUPS[g][1]]}</span>`;
 const routineGroup = name => /push/i.test(name) ? 'push' : /pull/i.test(name) ? 'pull' : /leg/i.test(name) ? 'legs' : /full/i.test(name) ? 'arms' : 'other';
 const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch(e){} };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -666,7 +673,7 @@ function reportHTML(){
   const now = new Date(), first = S.sessions[0], lifts = S.sessions.filter(x => x.kind !== 'soccer'), soccer = S.sessions.length - lifts.length;
   const w = kg => kg ? `${fmtW(kg)} ${U()}` : 'BW';
   const sets = lifts.reduce((n, x) => n + x.items.reduce((m, it) => m + it.sets.filter(work).length, 0), 0);
-  const prs = lifts.reduce((n, x) => n + x.items.reduce((m, it) => m + prsFor(it, x).length, 0), 0);
+  const prs = lifts.reduce((n, x) => n + x.items.reduce((m, it) => m + (prsFor(it, x).length ? 1 : 0), 0), 0); // one record per lift, as on the year card
   const rows = [...new Set(S.sessions.flatMap(x => x.items.map(i => i.exId)))].map(id => {
     const h = history(id); if (!h.length) return ''; const f = h[0], l = h[h.length - 1], be = Math.max(0, ...h.map(z => z.e1 || 0));
     const ch = f.top.w ? Math.round((l.top.w - f.top.w) / f.top.w * 100) : null;
@@ -700,7 +707,7 @@ function weekRecap(offset = 1){ // offset 1 = last week
   const lifts = ss.filter(x => x.kind !== 'soccer'), soccer = ss.length - lifts.length;
   let sets = 0, prs = 0, ups = 0, best = null;
   for (const x of lifts) for (const it of x.items){
-    sets += it.sets.filter(work).length; prs += prsFor(it, x).length;
+    sets += it.sets.filter(work).length; prs += prsFor(it, x).length ? 1 : 0;
     const c = cmp(it, lastFor(it.exId, x.start)); if (c && c.dir > 0){ ups++; if (!best) best = `${nm(it)} ${c.txt}`; }
   }
   const days = doneCount(m0), planned = S.week.filter(Boolean).length;
@@ -1064,8 +1071,9 @@ function placeholder(it, j, prev){
 function vWorkout(){
   const a = S.active;
   const doneN = a.items.reduce((n, it) => n + it.sets.filter(s => s.done).length, 0), allN = a.items.reduce((n, it) => n + it.sets.length, 0);
-  let h = `<div class="eyebrow">In progress &middot; <span id="elapsed">0:00</span></div><h1>${esc(a.name)} <em>now</em></h1>
-    <p class="lede">${doneN} of ${allN} sets done. Grey numbers are last time; tap ✓ to log them. Tap a set number to mark a warm-up.</p>`;
+  let h = `<div class="eyebrow">In progress &middot; <span id="elapsed">0:00</span></div><h1>${esc(a.name)}</h1>
+    <div class="wprog"><div class="meterbar"><i style="width:${allN ? doneN / allN * 100 : 0}%"></i></div><span><b>${doneN}</b> / ${allN} sets</span></div>
+    <p class="small muted" style="margin:6px 0 2px">Grey = last time. Tap ✓ to log a set, the set number to mark a warm-up.</p>`;
   a.items.forEach((it, i) => {
     const prev = lastFor(it.exId), sug = prev && suggest(prev, it.min, it.max, it.jump);
     const notes = [it.note, S.notes[it.exId]].filter(Boolean);
@@ -1101,7 +1109,7 @@ function vWeek(){
   <h2>Coming up</h2><div class="card">${[1, 2, 3, 4, 5, 6, 7].map(k => { const day = addDays(new Date(), k), w = S.week[dow(day)], r = S.routines.find(x => x.id === w);
     const label = `${day.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'})}`;
     if (!r) return `<div class="list-item"><div class="grow">${label}</div><span class="muted small">${w === 'soccer' ? '⚽ Soccer' : 'Rest'}</span></div>`;
-    return `<details class="up-day"><summary class="list-item tap">${sq(routineGroup(r.name))}<div class="grow"><b>${esc(r.name)}</b><div class="muted small">${label}</div></div><span class="muted small">${r.items.filter(it => upBy(it.w ?? null, target(it).w)).length || ''}${r.items.some(it => upBy(it.w ?? null, target(it).w)) ? ' ▲' : ''}</span><span class="chev">›</span></summary>
+    return `<details class="up-day"><summary class="list-item tap">${sq(routineGroup(r.name))}<div class="grow"><b>${esc(r.name)}</b><div class="muted small">${label}</div></div>${(n => n ? `<span class="small" style="color:var(--p2)">▲ ${n} heavier</span>` : '')(r.items.filter(it => upBy(it.w ?? null, target(it).w)).length)}<span class="chev">›</span></summary>
       ${r.items.map(it => `<div class="list-item small" style="padding-left:12px"><div class="grow">${esc(nm(it))}</div><span class="muted">${it.sets} × ${targetTxt(it)}</span></div>`).join('')}</details>`; }).join('')}
     <p class="note" style="margin-top:8px">Weights update on their own: hit the top of the rep range on every set and the next session goes up. ▲ = heavier than where you started.</p></div>
   <h2>Schedule</h2><div class="card">${DAYS_FULL.map((d, i) => `<div class="list-item"><div class="grow" style="font-weight:${i === today ? 700 : 500}">${d}${i === today ? ' <span class="pill">Today</span>' : ''}</div>
@@ -1184,15 +1192,15 @@ function libFilter(q, m, e, keep = () => true){
   return LIB.filter(x => (!q || x.name.toLowerCase().includes(q)) && (!m || x.primary.includes(m)) && (!e || x.equipment === e) && keep(x)).slice(0, 60);
 }
 // Library body-region chips (like Lyfta's muscle row), mapped onto free-exercise-db's muscle names.
-const REGIONS = [['saved', 'Saved', '🔖', '#a78bfa', null], ['', 'All', '🏋️', '#8e8e96', null], ['chest', 'Chest', '💪', '#a78bfa', ['chest']],
-  ['back', 'Back', '🪢', '#60a5fa', ['lats', 'middle back', 'lower back', 'traps']], ['shoulders', 'Shoulders', '🙆', '#c084fc', ['shoulders', 'neck']],
-  ['arms', 'Arms', '💪', '#f472b6', ['biceps', 'triceps', 'forearms']], ['legs', 'Legs', '🦵', '#34d399', ['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors']],
-  ['core', 'Core', '🔥', '#fbbf24', ['abdominals']]];
+const REGIONS = [['saved', 'Saved', 'star', '#a78bfa', null], ['', 'All', 'lift', '#8e8e96', null], ['chest', 'Chest', 'lift', '#a78bfa', ['chest']],
+  ['back', 'Back', 'lift', '#60a5fa', ['lats', 'middle back', 'lower back', 'traps']], ['shoulders', 'Shoulders', 'lift', '#c084fc', ['shoulders', 'neck']],
+  ['arms', 'Arms', 'lift', '#f472b6', ['biceps', 'triceps', 'forearms']], ['legs', 'Legs', 'lift', '#34d399', ['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors']],
+  ['core', 'Core', 'lift', '#fbbf24', ['abdominals']]];
 let libR = '';
 const isFav = id => (S.fav || []).includes(id);
 function exCard(x){
   return `<div class="excard tap" data-a="demo" data-id="${esc(x.id)}">
-    <div class="ph">${x.images[0] ? `<img loading="lazy" src="${IMG + x.images[0]}" alt="">` : `<span>${GROUPS[MUSCLE_GROUP[x.primary[0]] || 'other'][1]}</span>`}
+    <div class="ph">${x.images[0] ? `<img loading="lazy" src="${IMG + x.images[0]}" alt="">` : `<span style="color:${GROUPS[MUSCLE_GROUP[x.primary[0]] || 'other'][0]}">${ICON.lift}</span>`}
       <button class="bm ${isFav(x.id) ? 'on' : ''}" data-a="fav" data-id="${esc(x.id)}" aria-label="${isFav(x.id) ? 'Remove from saved' : 'Save'} ${esc(x.name)}" aria-pressed="${isFav(x.id)}">${isFav(x.id) ? '★' : '☆'}</button></div>
     <div class="nm">${esc(x.name)}</div><div class="mu">${esc(x.primary.join(', ') || x.equipment)}</div></div>`;
 }
@@ -1210,7 +1218,7 @@ function filtersHTML(prefix){
 function vLibrary(){
   const es = [...new Set(LIB.map(x => x.equipment))].sort();
   return `<div class="eyebrow">${LIB.length} exercises</div><h1>Exercise <em>library</em></h1><p class="lede">Tap any exercise to see how to do it. ☆ saves it.</p>
-    <div class="regions" role="tablist">${REGIONS.map(([k, l, ic, c]) => `<button class="rg ${libR === k ? 'on' : ''}" data-a="libR" data-r="${k}" role="tab" aria-selected="${libR === k}"><span class="sq" style="--c:${c}">${ic}</span>${l}${k === 'saved' && (S.fav || []).length ? ` <b>${S.fav.length}</b>` : ''}</button>`).join('')}</div>
+    <div class="regions" role="tablist">${REGIONS.map(([k, l, ic, c]) => `<button class="rg ${libR === k ? 'on' : ''}" data-a="libR" data-r="${k}" role="tab" aria-selected="${libR === k}"><span class="sq" style="--c:${c}">${ICON[ic]}</span>${l}${k === 'saved' && (S.fav || []).length ? ` <b>${S.fav.length}</b>` : ''}</button>`).join('')}</div>
     <div class="row" style="margin-top:10px"><input data-in="libq" placeholder="Search exercises" value="${esc(libQ)}" autocomplete="off" style="flex:1.4">
       <select data-ch="libe" style="flex:1"><option value="">Any equipment</option>${es.map(m => `<option ${m === libE ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
     <div class="exgrid" id="libres"></div>
@@ -1367,7 +1375,7 @@ function drawModal(){
       wk.forEach(x => vol += disp(x.w || 0) * x.r);
       const p = prsFor(it, s); if (p.length) prs.push([nm(it), p]);
       const t = topSet(it);
-      return `<div class="list-item"><div class="grow"><div style="font-weight:600" class="tap" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${esc(nm(it))} ${p.map(z => `<span class="pill pr">${z}</span>`).join('')}</div>
+      return `<div class="list-item"><div class="grow"><div style="font-weight:600" class="tap" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${esc(nm(it))} ${p.length ? `<span class="pill pr" title="${p.join(', ')}">PR</span>` : ''}</div>
         <div class="muted small">${done.map(fmtSet).join(', ')}</div></div>${arrow(cmp(it, lastFor(it.exId, s.start)))}</div>`;
     }).join('');
     if (modal.edit) s.items.forEach(it => { const wk = it.sets.filter(work); sets += wk.length; wk.forEach(x => vol += disp(x.w || 0) * x.r); });
