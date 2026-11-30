@@ -414,9 +414,15 @@ const PROGRAM = [
     ['Glute bridge', 'Butt Lift (Bridge)', 2, 12, 15, null],
     ['Calf raise', 'Standing Dumbbell Calf Raise', 3, 12, 15, null],
     ['Ab crunch machine', 'Ab Crunch Machine', 3, 10, 15, 15]]],
+  ['Upper Weak Points', [
+    ['Incline DB press', 'Incline Dumbbell Press', 3, 8, 10, 25],
+    ['Pec deck', 'Butterfly', 3, 12, 15, 40, 'Machine chest fly. Seat so the handles are at chest height.'],
+    ['Lateral raise', 'Side Lateral Raise', 4, 12, 15, 10],
+    ['Triceps pushdown', 'Triceps Pushdown', 3, 10, 12, 30],
+    ['Overhead triceps extension', 'Standing Dumbbell Triceps Extension', 2, 10, 12, 25]]]
 ];
-// Mon Push, Tue Pull, Wed rest, Thu soccer, Fri Full body, Sat soccer, Sun Legs
-const PROGRAM_WEEK = ['Push', 'Pull', null, 'soccer', 'Full body', 'soccer', 'Legs'];
+// Mon Push, Tue Pull, Wed Upper Weak Points, Thu soccer, Fri Full body, Sat soccer, Sun Legs
+const PROGRAM_WEEK = ['Push', 'Pull', 'Upper Weak Points', 'soccer', 'Full body', 'soccer', 'Legs'];
 const LEG_MUSCLES = ['quadriceps', 'hamstrings', 'glutes', 'calves'];
 
 /* ---------- helpers ---------- */
@@ -716,12 +722,24 @@ function seedProgram(){
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   if (S.rest === 90) S.rest = 120;
-  S.prog = 3; save();
+  S.prog = 4; save();
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump};
+}
+// v4: Wednesday "Upper Weak Points". Each lift starts at the weight the app already has for it (next-session target if logged, else its planned weight), not the listed numbers.
+function addWeakPoints(){
+  if (!S.routines.some(r => r.name === 'Upper Weak Points')){
+    const all = S.routines.flatMap(r => r.items);
+    const r = {id:uid(), name:'Upper Weak Points', items:PROGRAM.find(p => p[0] === 'Upper Weak Points')[1].map(t => {
+      const it = progItem(t), same = all.find(x => x.exId === it.exId);
+      if (same){ it.w = target(same).w ?? same.w ?? it.w; it.jump = !!same.jump; }
+      return it; })};
+    S.routines.push(r); S.week[2] = r.id;
+  }
+  S.prog = 4; save();
 }
 // v3 of the program on an already-loaded week: chest flys on Push, 4 x 25 lb incline on Full body. Logged history is untouched.
 function migrateProgram(){
@@ -1675,7 +1693,7 @@ $('#restoreFile').addEventListener('change', async e => {
   render();
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
-  else if (S.prog < 3 && LIB.length) migrateProgram();
+  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
