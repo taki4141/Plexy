@@ -397,7 +397,7 @@ const PROGRAM = [
   ['Push', [
     ['DB bench', 'Dumbbell Bench Press', 4, 8, 10, 25],
     ['Incline DB press', 'Incline Dumbbell Press', 3, 8, 10, 25],
-    ['Chest flys', 'Dumbbell Flyes', 2, 12, 15, 10, '10-15 lb each dumbbell, ~40 lb pec deck, or ~10 lb per side cable. Add 5 lb once you hit 15 reps on both sets.', true],
+    ['Chest flys', 'Dumbbell Flyes', 2, 12, 15, 10, '10-15 lb each dumbbell, ~40 lb chest fly machine, or ~10 lb per side cable. Add 5 lb once you hit 15 reps on both sets.', true],
     ['Shoulder press (machine)', 'Machine Shoulder (Military) Press', 3, 8, 10, 30, 'Pin 25 + dial 5'],
     ['Lateral raise', 'Side Lateral Raise', 4, 12, 15, 10],
     ['Triceps pushdown', 'Triceps Pushdown', 3, 8, 10, 30],
@@ -433,7 +433,7 @@ const PROGRAM = [
     ['Ab crunch machine', 'Ab Crunch Machine', 3, 10, 15, 15]]],
   ['Upper Weak Points', [
     ['Incline DB press', 'Incline Dumbbell Press', 3, 8, 10, 25],
-    ['Pec deck', 'Butterfly', 3, 12, 15, 40, 'Machine chest fly. Seat so the handles are at chest height.'],
+    ['Chest fly', 'Butterfly', 3, 12, 15, 40, 'Machine chest fly. Seat so the handles are at chest height.'],
     ['Lateral raise', 'Side Lateral Raise', 4, 12, 15, 10],
     ['Triceps pushdown', 'Triceps Pushdown', 3, 10, 12, 30],
     ['Overhead triceps extension', 'Standing Dumbbell Triceps Extension', 2, 10, 12, 25]]]
@@ -744,12 +744,21 @@ function seedProgram(){
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   if (S.rest === 90) S.rest = 120;
-  S.prog = 5; save();
+  S.prog = 6; save();
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump};
+}
+// v6: say "Chest fly" instead of "Pec deck" everywhere: routines, past workouts, the live workout and notes
+function renamePecDeck(){
+  const fix = t => typeof t === 'string' ? t.replace(/pec deck/gi, m => m[0] === 'P' ? 'Chest fly' : 'chest fly') : t;
+  for (const it of [...S.routines.flatMap(r => r.items), ...S.sessions.flatMap(x => x.items), ...(S.active ? S.active.items : [])])
+    for (const k of ['alias', 'name', 'note']) if (it[k]) it[k] = fix(it[k]);
+  for (const id in S.notes) S.notes[id] = fix(S.notes[id]);
+  for (const x of S.sessions) if (x.note) x.note = fix(x.note);
+  S.prog = 6; save();
 }
 // v5: Straight-arm pulldown on Pull, right after Low row (skipped if you already have it or renamed things)
 function addStraightArm(){
@@ -1771,7 +1780,7 @@ $('#restoreFile').addEventListener('change', async e => {
   render();
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
-  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); }
+  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
