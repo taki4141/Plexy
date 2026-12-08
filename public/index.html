@@ -413,8 +413,8 @@ const PROGRAM = [
     ['DB curl', 'Dumbbell Bicep Curl', 3, 10, 10, 25],
     ['Hammer curl', 'Hammer Curls', 2, 10, 12, 20],
     ['Lateral raise', 'Side Lateral Raise', 3, 12, 15, 10]]],
-  ['Full body', [
-    ['Incline DB press', 'Incline Dumbbell Press', 4, 8, 10, 25, 'Move up to 30 lb once you hit 10 reps on every set.', true],
+  ['Upper body', [
+    ['Incline DB press', 'Incline Dumbbell Press', 4, 8, 10, 25, 'Add weight once you hit 10 reps on every set.', true],
     ['Lat pulldown', 'Wide-Grip Lat Pulldown', 3, 8, 10, 75],
     ['Low row', 'Seated Cable Rows', 3, 8, 10, 80],
     ['Face pull', 'Face Pull', 3, 12, 15, 25],
@@ -440,9 +440,9 @@ const PROGRAM = [
     ['Overhead triceps extension', 'Standing Dumbbell Triceps Extension', 2, 10, 12, 25],
     ['Triceps pushdown', 'Triceps Pushdown', 3, 10, 12, 30]]]
 ];
-// Mon Push, Tue Pull, Wed Upper Weak Points, Thu soccer, Fri Full body, Sat soccer, Sun Legs
+// Mon Push, Tue Pull, Wed Upper Weak Points, Thu soccer, Fri Upper body, Sat soccer, Sun Legs
 const ROUTINE_NOTES = {Legs:'Keep the effort moderate.'};
-const PROGRAM_WEEK = ['Push', 'Pull', 'Upper Weak Points', 'soccer', 'Full body', 'soccer', 'Legs'];
+const PROGRAM_WEEK = ['Push', 'Pull', 'Upper Weak Points', 'soccer', 'Upper body', 'soccer', 'Legs'];
 const LEG_MUSCLES = ['quadriceps', 'hamstrings', 'glutes', 'calves'];
 
 /* ---------- helpers ---------- */
@@ -548,7 +548,7 @@ const MUSCLE_GROUP = {chest:'push', shoulders:'push', triceps:'push', lats:'pull
   quadriceps:'legs', hamstrings:'legs', glutes:'legs', calves:'legs', adductors:'legs', abductors:'legs', abdominals:'core'};
 const groupOf = it => MUSCLE_GROUP[(exInfo(it).primary || [])[0]] || 'other';
 const sq = g => `<span class="sq" style="--c:${GROUPS[g][0]}">${ICON[GROUPS[g][1]]}</span>`;
-const routineGroup = name => /push/i.test(name) ? 'push' : /pull/i.test(name) ? 'pull' : /leg/i.test(name) ? 'legs' : /full/i.test(name) ? 'arms' : 'other';
+const routineGroup = name => /push/i.test(name) ? 'push' : /pull/i.test(name) ? 'pull' : /leg/i.test(name) ? 'legs' : /full|upper body/i.test(name) ? 'arms' : 'other';
 const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch(e){} };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function countUps(root){
@@ -747,12 +747,21 @@ function seedProgram(){
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   S.rest = 180;
-  S.prog = 9; save();
+  S.prog = 10; save();
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump, own]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump, own: !!own};
+}
+// v10: Friday is "Upper body" now (label only; past Friday workouts renamed too) and its incline note no longer says 30 lb
+function fridayV10(){
+  const r = S.routines.find(x => x.name === 'Full body');
+  if (r){ r.name = 'Upper body';
+    for (const x of [...S.sessions, ...(S.active ? [S.active] : [])]) if (x.routineId === r.id && x.name === 'Full body') x.name = 'Upper body'; }
+  const it = S.routines.find(x => x.name === 'Upper body')?.items.find(i => i.alias === 'Incline DB press');
+  if (it) it.note = 'Add weight once you hit 10 reps on every set.';
+  S.prog = 10; save();
 }
 // v9: Monday starts with incline; chest flys 3 sets on the machine at 65 lb; overhead extension before pushdown on Mon and Wed
 function monWedV9(){
@@ -774,7 +783,7 @@ function legsV8(){
       if (t[5] != null && ['Leg press', 'Seated leg curl'].includes(it.alias)){ it.w = t[5] / LB; it.wn = {kg:t[5] / LB, t:Date.now()}; } }
     r.note = ROUTINE_NOTES.Legs;
   }
-  for (const rn of ['Legs', 'Full body']){ const x = S.routines.find(z => z.name === rn); if (x) x.items.forEach(it => { if (/^(Leg press|Seated leg curl)/.test(it.alias || '')) it.own = true; }); }
+  for (const rn of ['Legs', 'Full body', 'Upper body']){ const x = S.routines.find(z => z.name === rn); if (x) x.items.forEach(it => { if (/^(Leg press|Seated leg curl)/.test(it.alias || '')) it.own = true; }); }
   S.prog = 8; save();
 }
 // v7: 3:00 rest between sets for every exercise (per-exercise rest times cleared)
@@ -817,7 +826,7 @@ function migrateProgram(){
   const push = S.routines.find(r => r.name === 'Push'), i = push ? push.items.findIndex(it => it.alias === 'Incline DB press') : -1;
   if (i >= 0 && !push.items.some(it => it.alias === 'Chest flys')) push.items.splice(i + 1, 0, progItem(tup('Push', 'Chest flys')));
   const fb = S.routines.find(r => r.name === 'Full body'), it = fb && fb.items.find(x => x.alias === 'Incline DB press');
-  if (it){ const t = progItem(tup('Full body', 'Incline DB press')); Object.assign(it, {sets:t.sets, min:t.min, max:t.max, w:t.w, note:t.note, jump:true}); }
+  if (it){ const t = progItem(tup('Upper body', 'Incline DB press')); Object.assign(it, {sets:t.sets, min:t.min, max:t.max, w:t.w, note:t.note, jump:true}); }
   S.prog = 3; save();
 }
 
@@ -1861,7 +1870,7 @@ $('#restoreFile').addEventListener('change', async e => {
   render();
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
-  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); if (S.prog < 7) restThree(); if (S.prog < 8) legsV8(); if (S.prog < 9) monWedV9(); }
+  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); if (S.prog < 7) restThree(); if (S.prog < 8) legsV8(); if (S.prog < 9) monWedV9(); if (S.prog < 10) fridayV10(); }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
