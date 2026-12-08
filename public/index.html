@@ -154,6 +154,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .addhere{display:block;width:100%;min-height:36px;margin:-4px 0 8px;padding:6px;border:1px dashed var(--line2);background:none;color:var(--muted);font-size:13px;font-weight:600}
 .card.just{animation:flash .9s ease-out;border-color:var(--p)}
 .winput{width:64px;min-height:40px;text-align:center;padding:6px;font-weight:700}
+.restsel{width:auto;min-height:36px;padding:4px 28px 4px 12px;border-radius:999px;font-size:13px;font-weight:700;background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -463,7 +464,7 @@ const niceDate = s => new Date(s + 'T12:00').toLocaleDateString(undefined, {week
 const e1 = (w, r) => (r > 0 && r <= 12) ? (r === 1 ? w : w * (1 + r / 30)) : null; // Epley; ignore >12 reps
 
 /* ---------- state ---------- */
-const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:120, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
+const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:180, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(blank(), s); } catch(e){} return null; }
 let S = load();
 if (!S) S = blank();
@@ -730,7 +731,7 @@ function weekRecap(offset = 1){ // offset 1 = last week
 }
 const nm = it => it.alias || exInfo(it).name; // your name for it, else the library name
 const work = s => s.done && !s.wu;            // a logged working set (warm-ups don't count)
-const restFor = it => it.rest || (exInfo(it).mechanic === 'isolation' ? Math.min(S.rest, 90) : S.rest);
+const restFor = it => it.rest || S.rest; // one rest time for every exercise unless you set one on an exercise
 const fmtRest = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 function findEx(name){ const n = name.toLowerCase(); return LIB.find(x => x.name.toLowerCase() === n) || LIB.find(x => x.name.toLowerCase().includes(n)); }
 
@@ -743,13 +744,19 @@ function seedProgram(){
     S.routines.push(r); ids[name] = r.id;
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
-  if (S.rest === 90) S.rest = 120;
-  S.prog = 6; save();
+  S.rest = 180;
+  S.prog = 7; save();
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump};
+}
+// v7: 3:00 rest between sets for every exercise (per-exercise rest times cleared)
+function restThree(){
+  S.rest = 180;
+  for (const it of [...S.routines.flatMap(r => r.items), ...(S.active ? S.active.items : [])]) it.rest = null;
+  S.prog = 7; save();
 }
 // v6: say "Chest fly" instead of "Pec deck" everywhere: routines, past workouts, the live workout and notes
 function renamePecDeck(){
@@ -958,6 +965,7 @@ function render(){
 }
 
 let pSeg = 'overview'; // Progress sub-tab
+const REST_OPTS = [45, 60, 90, 120, 150, 180, 210, 240, 300];
 let allIns = false;
 let justDone = ''; // the set just ticked, so only that row flashes // Progress shows the 3 most useful insights until expanded
 let selWk = 0; // Today screen week offset (0 = this week, 1 = next week)
@@ -1120,8 +1128,9 @@ function vWorkout(){
   const doneN = a.items.reduce((n, it) => n + it.sets.filter(s => s.done).length, 0), allN = a.items.reduce((n, it) => n + it.sets.length, 0);
   let h = `<div class="eyebrow">In progress &middot; <span id="elapsed">0:00</span></div><h1>${esc(a.name)}</h1>
     <div class="wprog"><div class="meterbar"><i style="width:${allN ? doneN / allN * 100 : 0}%"></i></div><span><b>${doneN}</b> / ${allN} sets</span></div>
-    <div class="row between" style="margin:6px 0 2px;gap:10px"><p class="small muted" style="margin:0">Grey = last time. Tap ✓ to log a set, the set number to mark a warm-up.</p>
-      ${a.items.length > 1 ? '<button class="btn-sm" data-a="order">⇅ Reorder</button>' : ''}</div>`;
+    <div class="row" style="margin:10px 0 4px;gap:8px"><select class="restsel" data-ch="rest" aria-label="Rest between sets">${REST_OPTS.map(x => `<option value="${x}" ${x === S.rest ? 'selected' : ''}>Rest ${fmtRest(x)}</option>`).join('')}</select>
+      ${a.items.length > 1 ? '<button class="btn-sm" data-a="order">⇅ Reorder</button>' : ''}</div>
+    <p class="small muted" style="margin:0 0 2px">Grey = last time. Tap ✓ to log a set, the set number to mark a warm-up.</p>`;
   a.items.forEach((it, i) => {
     const prev = lastFor(it.exId), sug = prev && suggest(prev, it.min, it.max, it.jump);
     const notes = [it.note, S.notes[it.exId]].filter(Boolean);
@@ -1288,7 +1297,7 @@ function vSettings(){
   <div class="card rows" style="margin-top:18px">
   <div class="setrow"><span>Units</span><div class="seg"><button class="${S.units === 'lb' ? 'on' : ''}" data-a="units" data-u="lb">lb</button><button class="${S.units === 'kg' ? 'on' : ''}" data-a="units" data-u="kg">kg</button></div></div>
   <div class="setrow"><span>Theme</span><div class="seg"><button class="${(S.theme || 'dark') === 'dark' ? 'on' : ''}" data-a="theme" data-v="dark">Dark</button><button class="${S.theme === 'light' ? 'on' : ''}" data-a="theme" data-v="light">Light</button></div></div>
-  <div class="setrow"><span>Rest for big lifts<small>Raises and curls use up to 1:30</small></span><select data-ch="rest">${[45,60,90,120,150,180,240].map(s => `<option value="${s}" ${s === S.rest ? 'selected' : ''}>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</option>`).join('')}</select></div></div>
+  <div class="setrow"><span>Rest between sets<small>Every exercise, unless you set one on an exercise</small></span><select data-ch="rest">${REST_OPTS.map(s => `<option value="${s}" ${s === S.rest ? 'selected' : ''}>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</option>`).join('')}</select></div></div>
   <h2>Account</h2><div class="card">${AUTH ? `
   <p class="small">Signed in as <b>${esc(AUTH.user)}</b>. Every change syncs to your account, so a new phone or a wiped browser gets it all back.</p>
   <p class="small muted" style="margin-top:6px">${syncErr ? `Not synced: ${esc(syncErr)}` : AUTH.synced ? 'Last synced ' + new Date(AUTH.synced).toLocaleString() : 'Not synced yet.'}</p>
@@ -1788,7 +1797,7 @@ const IN = {
 };
 const CH = {
   day: t => { S.week[t.dataset.i] = t.value || null; save(); render(); },
-  rest: t => { S.rest = +t.value; save(); },
+  rest: t => { S.rest = +t.value; save(); if (S.active && tab === 'today') render(); toast(`Rest set to ${fmtRest(S.rest)}`); },
   wset: t => { const v = num(t.value), w = S.wset || (S.wset = {}); if (v == null) delete w[t.dataset.id]; else w[t.dataset.id] = {kg:fromDisp(v), t:Date.now()}; save(); drawModal(); },
   cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
   libm: t => { libM = t.value; renderLibList(); }, libe: t => { libE = t.value; renderLibList(); },
@@ -1818,7 +1827,7 @@ $('#restoreFile').addEventListener('change', async e => {
   render();
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
-  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); }
+  else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); if (S.prog < 7) restThree(); }
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
