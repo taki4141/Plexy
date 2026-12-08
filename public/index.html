@@ -1120,7 +1120,8 @@ function vWorkout(){
   const doneN = a.items.reduce((n, it) => n + it.sets.filter(s => s.done).length, 0), allN = a.items.reduce((n, it) => n + it.sets.length, 0);
   let h = `<div class="eyebrow">In progress &middot; <span id="elapsed">0:00</span></div><h1>${esc(a.name)}</h1>
     <div class="wprog"><div class="meterbar"><i style="width:${allN ? doneN / allN * 100 : 0}%"></i></div><span><b>${doneN}</b> / ${allN} sets</span></div>
-    <p class="small muted" style="margin:6px 0 2px">Grey = last time. Tap ✓ to log a set, the set number to mark a warm-up.</p>`;
+    <div class="row between" style="margin:6px 0 2px;gap:10px"><p class="small muted" style="margin:0">Grey = last time. Tap ✓ to log a set, the set number to mark a warm-up.</p>
+      ${a.items.length > 1 ? '<button class="btn-sm" data-a="order">⇅ Reorder</button>' : ''}</div>`;
   a.items.forEach((it, i) => {
     const prev = lastFor(it.exId), sug = prev && suggest(prev, it.min, it.max, it.jump);
     const notes = [it.note, S.notes[it.exId]].filter(Boolean);
@@ -1406,6 +1407,15 @@ function drawModal(){
       <p class="note" style="margin-top:8px">Weights in ${U()}. − / + change by ${inc()} ${U()}. Clear a box to go back to the app's suggestion.</p>
       <button class="btn-primary nostep" style="margin-top:12px" data-a="close">Done</button>`;
   }
+  if (modal.t === 'order'){
+    const live = !modal.r, r = S.routines.find(x => x.id === (live ? S.active.routineId : modal.r)), src = live ? S.active.items : r.items;
+    h = head('Reorder') + `<p class="muted small" style="margin:-4px 0 10px">Use ↑ ↓ to set the order${live ? ' for the rest of this workout' : ''}.</p>
+      <div class="card">${modal.ord.map((i, k) => `<div class="list-item"><span class="ex-num">${k + 1}</span><div class="grow" style="font-weight:600">${esc(nm(src[i]))}</div>
+        <button class="btn-icon btn-sm" data-a="oMove" data-k="${k}" data-d="-1" ${k ? '' : 'disabled'} aria-label="Move ${esc(nm(src[i]))} up">↑</button>
+        <button class="btn-icon btn-sm" data-a="oMove" data-k="${k}" data-d="1" ${k < modal.ord.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(nm(src[i]))} down">↓</button></div>`).join('')}</div>
+      <button class="btn-primary nostep" style="margin-top:12px" data-a="oApply" data-s="once">${live ? 'Just this workout' : 'Start in this order (just today)'}</button>
+      ${r ? `<button class="full" style="margin-top:8px" data-a="oApply" data-s="save">Save as the order for every ${esc(r.name)}</button>` : ''}`;
+  }
   if (modal.t === 'preview'){
     const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
     const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
@@ -1414,7 +1424,8 @@ function drawModal(){
         return `<div class="pv"><div class="list-item tap" style="padding:0" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow"><div style="font-weight:600">${esc(nm(it))}</div>
           <div class="small">${it.sets} × ${targetTxt(it)}</div><div class="muted small">${t ? `Last: ${t.w ? fmtW(t.w) + ' ' + U() : 'BW'} × ${t.r} · ${esc(niceDate(history(it.exId).pop().date))}` : 'Not logged yet'}</div></div><span class="chev">›</span></div>
           ${notes.map(n => `<div class="exnote">${esc(n)}</div>`).join('')}</div>`; }).join('')}</div>
-      <button class="btn-primary" style="margin-top:14px" data-a="start" data-r="${r.id}" data-p="${modal.p ?? ''}">Start this workout</button>`;
+      ${r.items.length > 1 ? `<button class="full" style="margin-top:14px" data-a="order" data-r="${r.id}" data-p="${modal.p ?? ''}">⇅ Change the order</button>` : ''}
+      <button class="btn-primary" style="margin-top:10px" data-a="start" data-r="${r.id}" data-p="${modal.p ?? ''}">Start this workout</button>`;
   }
   if (modal.t === 'compare'){
     const list = sameWorkouts({routineId:modal.rid, name:modal.name}), a = list.find(x => x.id === modal.a), b = list.find(x => x.id === modal.b);
@@ -1690,6 +1701,22 @@ const A = {
   weights: () => openModal({t:'weights'}),
   wstep: d => { const it = S.routines.flatMap(r => r.items).find(x => x.exId === d.id), cur = target(it).w;
     (S.wset || (S.wset = {}))[d.id] = {kg: fromDisp(Math.max(0, r1((cur == null ? 0 : disp(cur)) + inc() * +d.d))), t: Date.now()}; save(); drawModal(); buzz(); },
+  order: d => { const live = !d.r && S.active, items = live ? S.active.items : (S.routines.find(x => x.id === d.r) || {}).items; if (!items) return;
+    openModal({t:'order', r:live ? null : d.r, p:d.p, ord:items.map((_, i) => i), back: modal && modal.t === 'preview' ? modal : null}); },
+  oMove: d => { const o = modal.ord, i = +d.k, j = i + +d.d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; drawModal(); buzz(); },
+  oApply: d => {
+    const m = modal, live = !m.r, r = S.routines.find(x => x.id === (live ? S.active.routineId : m.r));
+    if (live) S.active.items = m.ord.map(i => S.active.items[i]);
+    if (d.s === 'save' && r){
+      if (live){ const pos = new Map(S.active.items.map((it, k) => [it.exId, k])); // routine follows the workout's order; anything not in it keeps its place at the end
+        r.items = r.items.map((it, k) => [it, pos.has(it.exId) ? pos.get(it.exId) : 1e3 + k]).sort((a, b) => a[1] - b[1]).map(x => x[0]); }
+      else r.items = m.ord.map(i => r.items[i]);
+    }
+    save();
+    if (!live && d.s === 'once'){ A.start({r:m.r, p:m.p}); S.active.items = m.ord.map(i => S.active.items[i]); save(); render(); toast('Started in your order'); return; }
+    if (!live){ openModal({t:'preview', r:m.r, p:m.p}); toast(`Saved. Every ${r.name} uses this order now.`); return; }
+    closeModal(); toast(d.s === 'save' && r ? `Saved for every ${r.name}` : 'Order changed for this workout');
+  },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
