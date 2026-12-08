@@ -1160,7 +1160,7 @@ function vWeek(){
     return `<details class="up-day"><summary class="list-item tap">${sq(routineGroup(r.name))}<div class="grow"><b>${esc(r.name)}</b><div class="muted small">${label}</div></div>${(n => n ? `<span class="small" style="color:var(--p2)">▲ ${n} heavier</span>` : '')(r.items.filter(it => upBy(it.w ?? null, target(it).w)).length)}<span class="chev">›</span></summary>
       ${r.items.map(it => `<div class="list-item small" style="padding-left:12px"><div class="grow">${esc(nm(it))}</div><span class="muted">${it.sets} × ${targetTxt(it)}</span></div>`).join('')}</details>`; }).join('')}
     <p class="note" style="margin-top:8px">Weights update on their own: hit the top of the rep range on every set and the next session goes up. ▲ = heavier than where you started.</p></div>
-  <div class="row" style="margin-top:10px;gap:8px"><button class="grow" data-a="weights">Edit weights</button><button class="grow" data-a="copyProg">Copy my program</button></div>
+  <div class="row" style="margin-top:10px;gap:8px"><button class="grow" data-a="weights">Edit weights</button><button class="grow" data-a="copyProg">Copy whole week</button></div>
   <h2>Schedule</h2><div class="card">${DAYS_FULL.map((d, i) => `<div class="list-item"><div class="grow" style="font-weight:${i === today ? 700 : 500}">${d}${i === today ? ' <span class="pill">Today</span>' : ''}</div>
     <div style="width:52%"><select data-ch="day" data-i="${i}">${opts(S.week[i])}</select></div></div>`).join('')}</div>
   <h2>Routines</h2>
@@ -1640,7 +1640,7 @@ const A = {
     win.document.write(reportHTML()); win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch(e){} }, 400);
   },
   copyProg: async d => { const t = programText(d.r);
-    try { await navigator.clipboard.writeText(t); toast(d.r ? 'Routine copied' : 'Program copied. Paste it anywhere.'); }
+    try { await navigator.clipboard.writeText(t); toast(d.r ? "Routine copied" : "Whole week copied. Paste it anywhere."); }
     catch(e){ download(`plexy-fit-program-${iso(new Date())}.txt`, t, 'text/plain'); toast('Saved as a file instead'); } },
   aiCopy: async () => { try { await navigator.clipboard.writeText(aiText()); toast('Copied. Paste it into any AI chat.'); } catch(e){ A.aiFile(); } },
   aiFile: () => { download(`plexy-fit-history-${iso(new Date())}.txt`, aiText(), 'text/plain'); toast('History saved'); },
