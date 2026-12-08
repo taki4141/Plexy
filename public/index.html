@@ -747,12 +747,38 @@ function seedProgram(){
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   S.rest = 180;
-  S.prog = 10; save();
+  S.prog = 11; save(); // a new install skips v11: your pre-app workouts arrive from your account when you sign in
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump, own]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump, own: !!own};
+}
+// v11: two sessions from before the app (Nov 10 and Nov 13) + a Nov 6 body weight. Fixed ids so sync never duplicates them; skipped if you deleted them.
+const PAST = [
+  {id:'pre-2026-11-10', date:'2026-11-10', name:'Upper A', mins:null,
+   note:'First gym session (Anytime Fitness). Started before the app. DB curl set 2: mixed 17.5 and 20 lb dumbbells. Lat pulldown: a third set was done but not recorded.',
+   items:[['DB bench', 'Dumbbell Bench Press', [[15, 10], [20, 10], [20, 10]]], ['DB curl', 'Dumbbell Bicep Curl', [[20, 9], [20, 8]]],
+     ['DB shoulder press', 'Dumbbell Shoulder Press', [[15, 8], [15, 8], [15, 8]]], ['Lat pulldown', 'Wide-Grip Lat Pulldown', [[55, 8], [70, 8]]],
+     ['Low row', 'Seated Cable Rows', [[55, 8], [70, 8], [70, 8]]], ['Triceps pushdown', 'Triceps Pushdown', [[30, 8], [30, 8]]]]},
+  {id:'pre-2026-11-13', date:'2026-11-13', name:'Full body', mins:50,
+   note:'Low row set 1 pulled to chest; sets 2-3 corrected to belly button. DB curl set 2 was logged as 8-10, counted as 8.',
+   items:[['Incline DB press', 'Incline Dumbbell Press', [[15, 10], [20, 10], [20, 10]]], ['Lat pulldown', 'Wide-Grip Lat Pulldown', [[70, 10], [70, 10], [70, 8]]],
+     ['Low row', 'Seated Cable Rows', [[70, 10], [70, 10], [70, 10]]], ['Lateral raise', 'Side Lateral Raise', [[10, 15], [10, 12], [10, 10]]],
+     ['DB curl', 'Dumbbell Bicep Curl', [[20, 10], [20, 8]]], ['Triceps pushdown', 'Triceps Pushdown', [[30, 10], [30, 10]]], ['Leg press', 'Leg Press', [[90, 10], [90, 10]]]]}];
+function pastV11(){
+  const dead = new Set(S.deleted || []), plan = S.routines.flatMap(r => r.items);
+  for (const p of PAST){
+    if (dead.has(p.id) || S.sessions.some(x => x.id === p.id)) continue;
+    const start = new Date(p.date + 'T12:00').getTime();
+    S.sessions.push({id:p.id, pre:true, routineId:null, name:p.name, date:p.date, start, end:p.mins ? start + p.mins * 6e4 : null, note:p.note,
+      items:p.items.map(([alias, lib, sets]) => { const x = findEx(lib), exId = x ? x.id : 'n_' + alias, same = plan.find(it => it.exId === exId);
+        return {exId, alias, name:alias, primary:x ? x.primary : [], min:same ? same.min : 8, max:same ? same.max : 12,
+          sets:sets.map(([lb, r]) => ({w:lb / LB, r, done:true}))}; })});
+  }
+  S.sessions.sort((a, b) => a.start - b.start);
+  if (!S.bw.some(b => b.date === '2026-11-06')){ S.bw.push({date:'2026-11-06', kg:135 / LB}); S.bw.sort((a, b) => a.date < b.date ? -1 : 1); }
+  S.prog = 11; save();
 }
 // v10: Friday is "Upper body" now (label only; past Friday workouts renamed too) and its incline note no longer says 30 lb
 function fridayV10(){
@@ -865,7 +891,7 @@ const arrow = c => !c ? '<span class="pill">First log</span>' :
 function scopedHist(it){ const h = history(it.exId); if (!it.own) return h;
   const rid = S.active && S.active.items.includes(it) ? S.active.routineId : (S.routines.find(r => r.items.includes(it)) || {}).id;
   return rid ? h.filter(z => z.s.routineId === rid) : h; }
-const lastItem = it => { const h = scopedHist(it); return h.length ? h[h.length - 1].it : null; };
+const lastItem = it => { const h = scopedHist(it).filter(z => !z.s.pre); return h.length ? h[h.length - 1].it : null; }; // pre-app sessions count for PRs and stats, not for next-session targets
 function setW(it){ // a weight set for this exercise in this routine (it.wn), else on the Weights screen; both last until you log the exercise again
   const id = typeof it === 'string' ? it : it.exId, h = typeof it === 'string' ? history(id) : scopedHist(it), last = h.length ? h[h.length - 1].s.start : 0;
   for (const o of [typeof it === 'object' && it.wn, (S.wset || {})[id]]) if (o && !(last > o.t)) return o.kg;
@@ -1871,6 +1897,7 @@ $('#restoreFile').addEventListener('change', async e => {
   await loadLib();
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
   else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); if (S.prog < 7) restThree(); if (S.prog < 8) legsV8(); if (S.prog < 9) monWedV9(); if (S.prog < 10) fridayV10(); }
+  if (LIB.length && (S.prog || 0) < 11) pastV11();
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync();
