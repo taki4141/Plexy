@@ -1160,7 +1160,7 @@ function vWeek(){
     return `<details class="up-day"><summary class="list-item tap">${sq(routineGroup(r.name))}<div class="grow"><b>${esc(r.name)}</b><div class="muted small">${label}</div></div>${(n => n ? `<span class="small" style="color:var(--p2)">▲ ${n} heavier</span>` : '')(r.items.filter(it => upBy(it.w ?? null, target(it).w)).length)}<span class="chev">›</span></summary>
       ${r.items.map(it => `<div class="list-item small" style="padding-left:12px"><div class="grow">${esc(nm(it))}</div><span class="muted">${it.sets} × ${targetTxt(it)}</span></div>`).join('')}</details>`; }).join('')}
     <p class="note" style="margin-top:8px">Weights update on their own: hit the top of the rep range on every set and the next session goes up. ▲ = heavier than where you started.</p></div>
-  <button class="full" style="margin-top:10px" data-a="weights">Edit weights for the whole program</button>
+  <div class="row" style="margin-top:10px;gap:8px"><button class="grow" data-a="weights">Edit weights</button><button class="grow" data-a="copyProg">Copy my program</button></div>
   <h2>Schedule</h2><div class="card">${DAYS_FULL.map((d, i) => `<div class="list-item"><div class="grow" style="font-weight:${i === today ? 700 : 500}">${d}${i === today ? ' <span class="pill">Today</span>' : ''}</div>
     <div style="width:52%"><select data-ch="day" data-i="${i}">${opts(S.week[i])}</select></div></div>`).join('')}</div>
   <h2>Routines</h2>
@@ -1419,7 +1419,7 @@ function drawModal(){
   if (modal.t === 'preview'){
     const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
     const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
-    h = head(esc(r.name), `<button class="btn-sm btn-ghost" data-a="editRoutine" data-id="${r.id}">Edit</button>`) + `<p class="muted">${r.items.length} exercises · ${totalSets} sets · ${(e => `about ${e.m} min ${e.from === 'routine' ? `(your usual for ${esc(r.name)})` : e.from === 'pace' ? '(from your pace in past workouts)' : '(rough guess until you log a workout)'}`)(estMins(r))}. Nothing is logged until you start.</p>
+    h = head(esc(r.name), `<button class="btn-sm btn-ghost" data-a="copyProg" data-r="${r.id}">Copy</button><button class="btn-sm btn-ghost" data-a="editRoutine" data-id="${r.id}">Edit</button>`) + `<p class="muted">${r.items.length} exercises · ${totalSets} sets · ${(e => `about ${e.m} min ${e.from === 'routine' ? `(your usual for ${esc(r.name)})` : e.from === 'pace' ? '(from your pace in past workouts)' : '(rough guess until you log a workout)'}`)(estMins(r))}. Nothing is logged until you start.</p>
       <div class="card">${r.items.map(it => { const prev = lastFor(it.exId), t = prev && topSet(prev), notes = [it.note, S.notes[it.exId]].filter(Boolean);
         return `<div class="pv"><div class="list-item tap" style="padding:0" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${sq(groupOf(it))}<div class="grow"><div style="font-weight:600">${esc(nm(it))}</div>
           <div class="small">${it.sets} × ${targetTxt(it)}</div><div class="muted small">${t ? `Last: ${t.w ? fmtW(t.w) + ' ' + U() : 'BW'} × ${t.r} · ${esc(niceDate(history(it.exId).pop().date))}` : 'Not logged yet'}</div></div><span class="chev">›</span></div>
@@ -1518,6 +1518,14 @@ async function keepAwake(){
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ keepAwake(); if (rest.end > Date.now()){ clearInterval(rest.iv); rest.iv = setInterval(tickRest, 250); tickRest(); } } });
 
 /* ---------- export / backup ---------- */
+// The program as plain notes text, same style as the Gym Notes doc. Weights = what the app loads next time.
+function programText(rid){
+  const line = it => { const tg = target(it); return `- ${nm(it)}: ${it.sets} x ${it.min === it.max ? it.min : `${it.min}-${it.max}`}${tg.w != null ? ` (${fmtW(tg.w)} ${U()})` : ''}${it.note ? ` - ${it.note}` : ''}`; };
+  const block = r => [r.name, ...r.items.map(line)].join('\n');
+  if (rid){ const r = S.routines.find(x => x.id === rid); return r ? block(r) + '\n' : ''; }
+  return S.week.map((w, i) => { const r = S.routines.find(x => x.id === w);
+    return r ? `${DAYS[i]}: ${block(r)}` : `${DAYS[i]}: ${w === 'soccer' ? 'Soccer practice' : 'Rest'}`; }).join('\n\n') + '\n';
+}
 // Everything in one plain-text file, written so an AI (or a coach) can read the whole history without the app.
 function aiText(){
   const L = [], w = kg => kg == null ? 'bodyweight' : `${fmtW(kg)} ${U()}`, set = x => `${x.wu ? 'W ' : ''}${x.w ? fmtW(x.w) : 'BW'}×${x.r}`;
@@ -1631,6 +1639,9 @@ const A = {
     if (!win){ A.report(); return; }
     win.document.write(reportHTML()); win.document.close(); setTimeout(() => { try { win.focus(); win.print(); } catch(e){} }, 400);
   },
+  copyProg: async d => { const t = programText(d.r);
+    try { await navigator.clipboard.writeText(t); toast(d.r ? 'Routine copied' : 'Program copied. Paste it anywhere.'); }
+    catch(e){ download(`plexy-fit-program-${iso(new Date())}.txt`, t, 'text/plain'); toast('Saved as a file instead'); } },
   aiCopy: async () => { try { await navigator.clipboard.writeText(aiText()); toast('Copied. Paste it into any AI chat.'); } catch(e){ A.aiFile(); } },
   aiFile: () => { download(`plexy-fit-history-${iso(new Date())}.txt`, aiText(), 'text/plain'); toast('History saved'); },
   aiPdf: () => { const win = window.open('', '_blank'); if (!win){ A.aiFile(); return; }
