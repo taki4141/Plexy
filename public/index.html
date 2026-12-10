@@ -990,31 +990,57 @@ function consistency(){
   if (planned){ let i = weeks.length - 1; if (weeks[i] < planned) i--; for (; i >= 0 && weeks[i] >= planned; i--) streak++; }
   return {planned, weeks, streak};
 }
+// Insight cards, most urgent first: warnings, then what to do next, then wins, then the rest. Each is one card, not one per lift.
 function insights(){
-  const cards = [], since = iso(addDays(new Date(), -21)), seen = new Set();
-  for (const s of [...S.sessions].reverse()){ if (s.date < since) break;
-    for (const it of s.items){ if (seen.has(it.exId)) continue; seen.add(it.exId);
-      const name = nm(it), p = plateau(it.exId);
-      if (p){ const t = topSet(it); cards.push({k:'warn', h:name, t:`${name} ${p}. Try a lighter week${t.w ? ` around ${r1(disp(t.w) * 0.9)} ${U()}` : ''}, then build back up.`}); continue; }
-      const prev = lastFor(it.exId, s.start), c = cmp(it, prev);
-      const sug = suggest(it, it.min || 8, it.max || 12);
-      if (c && c.dir > 0) cards.push({k:'good', h:name, t:`${c.txt} vs the session before. ${sug || ''}`});
-      else if (sug) cards.push({k:'info', h:name, t:sug});
-    }
-  }
-  const ws = weekSets(), d = dow(new Date());
-  const low = Object.keys(ws).length && d >= 3 ? plannedMuscles().filter(mu => (ws[mu] || 0) < 10) : [];
-  if (low.length) cards.push({k:'info', h:'Volume gaps this week',
-    t:`Under 10 hard sets so far: ${low.map(mu => `${cap(mu)} ${r1(ws[mu] || 0)}`).join(', ')}. Aim for 10 to 20 per muscle.`});
+  const now = new Date(), day = n => iso(addDays(now, n)), warn = [], next = [], good = [], rest = [];
+  const lifts = S.sessions.filter(x => x.kind !== 'soccer');
+  // program items on the week, once each (twice if the lift progresses separately per day)
+  const seen = new Set(), prog = [];
+  S.week.forEach(id => { const r = S.routines.find(x => x.id === id); if (r) r.items.forEach(it => { const k = it.own ? it.exId + r.id : it.exId; if (!seen.has(k)){ seen.add(k); prog.push(it); } }); });
+  const fw = kg => kg ? `${fmtW(kg)} ${U()}` : 'BW';
+  // warnings
   const sp = loadSpike();
-  if (sp && sp.ratio > 1.5) cards.unshift({k:'warn', tag:'Heads up', h:'Training load spike', t:`This week's load is ${sp.ratio.toFixed(1)}× your recent average. Sudden jumps are linked to more injuries in team sports, so keep the rest of the week easier.`});
+  if (sp && sp.ratio > 1.5) warn.push({k:'warn', tag:'Heads up', h:'Training load spike', t:`This week's load is ${sp.ratio.toFixed(1)}× your recent average. Sudden jumps are linked to more injuries in team sports, so keep the rest of the week easier.`});
+  const rated = lifts.filter(x => x.rpe).slice(-3);
+  if (rated.length === 3 && rated.every(x => x.rpe >= 9)) warn.push({k:'warn', tag:'Heads up', h:'Effort has been very high', t:`Your last 3 workouts were rated ${rated.map(x => x.rpe).join(', ')} out of 10. Going all-out every session piles up fatigue; stop 1 to 3 reps short of failure this week.`});
+  const stalls = [];
+  for (const it of prog){ const p = plateau(it.exId); if (p && lastItem(it)) stalls.push({n:nm(it), p}); }
+  if (stalls.length) warn.push({k:'warn', tag:'Stalled', h:stalls.length === 1 ? `${stalls[0].n} has stalled` : `${stalls.length} lifts have stalled`,
+    t:`${stalls.map(x => `${x.n} ${x.p}`).join('; ')}. Try one lighter week (about 10% less), then build back up. One bad day is not a plateau.`});
+  // next steps
+  const ups = [], held = [];
+  for (const it of prog){ const last = lastItem(it), tg = target(it); if (!last || tg.w == null || tg.set) continue; const t = topSet(last); if (!t) continue;
+    const ds = last.sets.filter(work);
+    if (tg.bump) ups.push(`${nm(it)} ${fw(t.w)} → ${fw(tg.w)}`);
+    else if (t.w && ds.length && ds.every(st => st.r >= it.max)) held.push(`${nm(it)} (${fw(t.w)})`); }
+  if (ups.length) next.push({k:'info', tag:'Next step', h:`Going up next time: ${ups.length} lift${ups.length === 1 ? '' : 's'}`, t:`${ups.join(', ')}. You hit the top of the rep range on every set, so the heavier weight is already loaded.`});
+  if (held.length) next.push({k:'info', tag:'Next step', h:'Maxed out on reps', t:`${held.join(', ')}: every set hit the top of the range, but the next 5 ${U()} is a big jump. Add 1 to 2 more reps first, use in-between dumbbells, or raise it on the Weights screen when you're ready.`});
+  // wins
+  const prs = [...new Set(lifts.filter(x => x.date >= day(-7)).flatMap(x => x.items.filter(it => it.sets.some(work) && prsFor(it, x).length).map(nm)))];
+  if (prs.length) good.push({k:'good', tag:'PRs', h:`${prs.length} PR${prs.length === 1 ? '' : 's'} in the last 7 days`, t:`${prs.join(', ')}.`});
+  const went = [], seen2 = new Set();
+  for (const x of [...lifts].reverse()){ if (x.date < day(-21)) break;
+    for (const it of x.items){ if (seen2.has(it.exId)) continue; seen2.add(it.exId); const c = cmp(it, lastFor(it.exId, x.start)); if (c && c.dir > 0) went.push(`${nm(it)} ${c.txt}`); } }
+  if (went.length) good.push({k:'good', tag:'Went up', h:`${went.length} lift${went.length === 1 ? '' : 's'} up vs the time before`, t:`${went.slice(0, 8).join(', ')}${went.length > 8 ? `, and ${went.length - 8} more` : ''}.`});
+  // the rest
+  const ws = weekSets(), low = Object.keys(ws).length && dow(now) >= 3 ? plannedMuscles().filter(mu => (ws[mu] || 0) < 10).sort((a, b) => (ws[a] || 0) - (ws[b] || 0)).slice(0, 4) : [];
+  if (low.length) rest.push({k:'info', h:'Lowest muscles this week', t:`${low.map(mu => `${cap(mu)} ${r1(ws[mu] || 0)} sets`).join(', ')}. About 10 to 20 hard sets a week per muscle is linked to better growth.`});
   S.week.forEach((id, i) => {
     if (S.week[(i + 1) % 7] !== 'soccer') return;
     const r = S.routines.find(x => x.id === id); if (!r) return;
     const n = r.items.filter(it => (exInfo(it).primary || []).some(m => LEG_MUSCLES.includes(m))).reduce((a, it) => a + it.sets, 0);
-    if (n) cards.push({k:'info', h:`${DAYS_FULL[i]}: legs before soccer`, t:`${r.name} has ${n} leg sets the day before practice. Keep them light and stop 2 to 3 reps short of failure so your legs are fresh on the field.`});
+    if (n) rest.push({k:'info', h:`${DAYS_FULL[i]}: legs before soccer`, t:`${r.name} has ${n} leg sets the day before practice. Keep them light and stop 2 to 3 reps short of failure so your legs are fresh on the field.`});
   });
-  return cards;
+  const bw = S.bw.filter(b => b.date >= day(-42));
+  if (bw.length >= 2){ const a = bw[0], b = bw[bw.length - 1], days = (new Date(b.date) - new Date(a.date)) / 864e5;
+    if (days >= 14){ const wk = (disp(b.kg) - disp(a.kg)) / days * 7, lo = disp(b.kg) * .0025, hi = disp(b.kg) * .005;
+      rest.push({k:wk >= lo && wk <= hi ? 'good' : 'info', tag:'Body weight', h:`${wk >= 0 ? '+' : '−'}${r1(Math.abs(wk))} ${U()} a week`,
+        t:`${fmtW(a.kg)} → ${fmtW(b.kg)} ${U()} over ${Math.round(days / 7)} weeks. For lean muscle gain, about ${r1(lo)} to ${r1(hi)} ${U()} a week (0.25 to 0.5% of body weight) is a common target${wk > hi ? '; you are above it, so some of the gain may be fat' : wk < lo ? '; you are below it, so a bit more food may help' : ''}.`}); } }
+  const past = [1, 2, 3, 4, 5, 6, 7].map(n => inOf(day(-n))), logged = past.filter(x => tot(x.w) > 0);
+  if (logged.length >= 3){ const avg = tot(past.map(x => tot(x.w))) / 7; if (avg < S.waterGoal * .8) rest.push({k:'info', tag:'Water', h:'Water below your goal', t:`You averaged ${Math.round(avg)} oz a day over the last week, against a ${S.waterGoal} oz goal. ${(b => `That's about ${b} more bottle${b === 1 ? '' : 's'} a day.`)(r1((S.waterGoal - avg) / S.bottle))}`}); }
+  const cmiss = past.filter(x => tot(x.c) < S.creaGoal).length;
+  if (past.some(x => tot(x.c) > 0) && cmiss >= 2) rest.push({k:'info', tag:'Creatine', h:`Creatine missed ${cmiss} of the last 7 days`, t:'Creatine works by keeping your muscles topped up, so taking it every day matters more than the time you take it.'});
+  return [...warn, ...next, ...good, ...rest];
 }
 
 /* ---------- rendering ---------- */
@@ -1296,7 +1322,7 @@ function vProgress(){
   ${pSeg === 'overview' ? `
   ${tw || lw ? `<div style="margin-top:18px">${tw ? recapCard(tw, 'This week so far') : ''}${lw ? recapCard(lw, 'Last week') : ''}</div>` : ''}
   ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : ''}
-  <h2>Insights</h2>${ins.length ? [...ins].sort((a, b) => (a.k === 'good') - (b.k === 'good')).slice(0, allIns ? 99 : 3).map(x => `<div class="card insight ${x.k}"><span class="tag">${x.tag || (x.k === 'good' ? 'Went up' : x.k === 'warn' ? 'Stalled' : 'Next step')}</span><h3>${esc(x.h)}</h3><p>${esc(x.t)}</p></div>`).join('') + (ins.length > 3 ? `<button class="full btn-ghost" data-a="allIns">${allIns ? 'Show fewer' : `Show all ${ins.length} insights`}</button>` : '') : '<p class="muted">Nothing yet. Log a couple of workouts and this fills in.</p>'}
+  <h2>Insights</h2>${ins.length ? ins.slice(0, allIns ? 99 : 3).map(x => `<div class="card insight ${x.k}"><span class="tag">${x.tag || (x.k === 'good' ? 'Went up' : x.k === 'warn' ? 'Stalled' : 'Next step')}</span><h3>${esc(x.h)}</h3><p>${esc(x.t)}</p></div>`).join('') + (ins.length > 3 ? `<button class="full btn-ghost" data-a="allIns">${allIns ? 'Show fewer' : `Show all ${ins.length} insights`}</button>` : '') : '<p class="muted">Nothing yet. Log a couple of workouts and this fills in.</p>'}
   <h2>Sets per muscle</h2><div class="card bars">${muscles.length ? muscles.map(mu => { const n = ws[mu] || 0;
     return `<div class="b"><div class="row between small"><span style="text-transform:capitalize">${esc(mu)}</span><span class="${n >= 10 ? 'up' : 'muted'}">${r1(n)} sets</span></div>
     <div class="track"><div class="zone" style="left:${10 / 24 * 100}%;width:${10 / 24 * 100}%"></div><div class="fill ${n >= 10 ? 'ok' : ''}" style="width:${Math.min(100, n / 24 * 100)}%"></div></div></div>`; }).join('')
