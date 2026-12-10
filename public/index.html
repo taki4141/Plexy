@@ -159,6 +159,17 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .intake{padding:12px 14px} .irow{display:flex;align-items:flex-start;gap:12px;padding:6px 0} .irow .sq{margin-top:2px} .irow + .irow{border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
 .ibar{height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin:6px 0 4px} .ibar i{display:block;height:100%;border-radius:99px;transition:width .3s}
 .ibtns{display:flex;gap:6px;align-items:center;flex:none} .ibig{min-height:40px;padding:6px 12px}
+:root{--water:#60a5fa}
+.wring{display:flex;align-items:center;gap:16px} .wring svg{flex:none}
+.wring-big{font-size:30px;font-weight:800;fill:var(--ink);letter-spacing:-.03em} .wring-small{font-size:11px;fill:var(--muted)}
+.wring-arc{transition:stroke-dashoffset .6s cubic-bezier(.32,.72,0,1)}
+.wstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.wstats div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 8px;display:flex;flex-direction:column;gap:2px;text-align:center}
+.wstats b{font-size:22px;letter-spacing:-.02em} .wstats b small{font-size:12px;color:var(--muted);font-weight:600} .wstats span{font-size:10.5px;color:var(--muted);line-height:1.25}
+.wchart .wgoal{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7} .wchart .wlab{font-size:10px;fill:var(--muted)}
+.wchart .wb{cursor:pointer} .wchart .wb.sel rect:last-of-type{stroke:var(--ink);stroke-width:1.5}
+.cstrip{display:grid;grid-template-columns:repeat(30,1fr);gap:3px;margin-top:12px} .cstrip i{aspect-ratio:1;border-radius:50%;border:1.5px solid var(--line2)} .cstrip i.on{background:#34d399;border-color:#34d399}
+.clg.on{background:#34d399;border-color:#34d399} .clg{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line2);vertical-align:-1px;margin:0 3px 0 6px}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -1255,6 +1266,49 @@ function intakeCard(){
         <div class="row" style="margin-top:6px;gap:6px"><input id="bwQuick" inputmode="decimal" placeholder="Today's weight (${U()})" style="min-height:40px"><button class="btn-sm ibig" data-a="logBw" data-src="#bwQuick">Log</button></div>
         <div class="small muted" style="margin-top:4px">Same time each morning, 2 to 3 times a week, makes the trend reliable.</div></div></div>`; })()}</div>`;
 }
+// Progress > Water: today's ring, streaks, 28-day bars against the goal, creatine strip, recent days.
+let wSel = null; // tapped day on the water chart
+function bestRun(k, goal){ const ds = Object.keys(S.intake || {}).sort(); if (!ds.length) return 0;
+  let best = 0, run = 0; for (let d = new Date(ds[0] + 'T12:00'), end = new Date(); d <= end; d = addDays(d, 1)){ run = tot(inOf(iso(d))[k]) >= goal ? run + 1 : 0; best = Math.max(best, run); } return best; }
+function waterTab(){
+  const now = new Date(), today = iso(now), g = S.waterGoal, w = tot(inOf(today).w), c = tot(inOf(today).c), days = n => Array.from({length:n}, (_, i) => iso(addDays(now, i - n + 1)));
+  const d28 = days(28), vals = d28.map(d => tot(inOf(d).w)), last7 = days(8).slice(0, 7).map(d => tot(inOf(d).w)), d30 = days(30);
+  const avg7 = Math.round(last7.reduce((a, b) => a + b, 0) / 7), hit30 = d30.filter(d => tot(inOf(d).w) >= g).length, cre30 = d30.filter(d => tot(inOf(d).c) >= S.creaGoal).length;
+  const pct = Math.min(1, w / g), R = 52, C = 2 * Math.PI * R, bottles = r1(w / S.bottle), goalB = r1(g / S.bottle);
+  // bar chart geometry: 28 bars, 2px gaps, rounded data-ends on the baseline, dashed goal line
+  const W = 336, H = 132, top = 14, max = Math.max(g * 1.2, ...vals), bw = (W - 27 * 2) / 28, y = v => H - (v / max) * (H - top);
+  const sel = wSel && d28.includes(wSel) ? wSel : today;
+  const bars = d28.map((d, i) => { const v = vals[i], h = Math.max(v ? 3 : 2, H - y(v)), x = i * (bw + 2);
+    return `<g class="wb${d === sel ? ' sel' : ''}" data-a="wDay" data-d="${d}"><rect x="${x - 1}" y="0" width="${bw + 2}" height="${H}" fill="transparent"/>
+      <rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="${Math.min(4, bw / 2)}" fill="${v ? 'var(--water)' : 'var(--line2)'}" opacity="${v >= g || !v ? 1 : .55}"><title>${niceDate(d)}: ${Math.round(v)} oz</title></rect></g>`; }).join('');
+  const sv = tot(inOf(sel).w), sc = tot(inOf(sel).c);
+  const strip = d30.map(d => tot(inOf(d).c) >= S.creaGoal ? `<i class="on" title="${niceDate(d)}: taken"></i>` : `<i title="${niceDate(d)}: missed"></i>`).join('');
+  const recent = days(14).reverse().filter(d => tot(inOf(d).w) || tot(inOf(d).c));
+  return `<div class="card wring">
+      <svg viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="${Math.round(w)} of ${g} oz today"><circle cx="64" cy="64" r="${R}" fill="none" stroke="var(--panel2)" stroke-width="11"/>
+        <circle cx="64" cy="64" r="${R}" fill="none" stroke="var(--water)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 64 64)" class="wring-arc"/>
+        <text x="64" y="62" text-anchor="middle" class="wring-big">${Math.round(w)}</text><text x="64" y="82" text-anchor="middle" class="wring-small">of ${g} oz</text></svg>
+      <div class="grow"><div class="eyebrow" style="margin:0">Today</div><h3 style="margin:2px 0 4px">${w >= g ? 'Goal hit' : `${Math.round(g - w)} oz to go`}</h3>
+        <p class="small muted">${bottles} of ${goalB} bottles${w >= g ? ' ✓' : ''}</p>
+        <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn-sm ibig" data-a="inAdd" data-k="w" data-v="${S.bottle}">+${S.bottle} oz</button><button class="btn-icon btn-sm" data-a="inMore" aria-label="Add a different amount">+</button>
+          ${(inOf(today).w || []).length ? `<button class="btn-icon btn-sm" data-a="inUndo" data-k="w" aria-label="Undo last water">↺</button>` : ''}</div></div></div>
+    <div class="wstats"><div><b>${inStreak('w', g)}</b><span>Day streak</span></div><div><b>${bestRun('w', g)}</b><span>Best streak</span></div>
+      <div><b>${avg7}</b><span>Avg oz / day, last 7</span></div><div><b>${hit30}<small>/30</small></b><span>Days at goal</span></div></div>
+    <h2>Last 4 weeks</h2><div class="card">
+      <p class="small" style="margin:0 0 8px"><b>${niceDate(sel)}</b> · ${Math.round(sv)} oz${sv >= g ? ' ✓' : ''} · creatine ${sc >= S.creaGoal ? '✓' : 'not logged'}</p>
+      <svg viewBox="0 -2 ${W} ${H + 20}" width="100%" class="wchart" role="img" aria-label="Water per day, last 28 days, goal ${g} oz">
+        <line x1="0" x2="${W}" y1="${y(g)}" y2="${y(g)}" class="wgoal"/>${bars}
+        <text x="0" y="${H + 15}" class="wlab">${esc(niceDate(d28[0]))}</text><text x="${W}" y="${H + 15}" text-anchor="end" class="wlab">Today</text></svg>
+      <p class="note" style="margin-top:6px">Dashed line = your ${g} oz goal. Lighter bars missed it. Tap a bar to see that day.</p></div>
+    <h2>Creatine</h2><div class="card">
+      <div class="row between"><div><b>${inStreak('c', S.creaGoal)}-day streak</b><div class="small muted">Taken ${cre30} of the last 30 days · best ${bestRun('c', S.creaGoal)}</div></div>
+        ${c >= S.creaGoal ? '<span class="small up">Today ✓</span>' : `<button class="btn-sm ibig" data-a="inAdd" data-k="c" data-v="${S.creaGoal}">+${S.creaGoal} g</button>`}</div>
+      <div class="cstrip">${strip}</div>
+      <div class="row between small muted" style="margin-top:6px"><span>30 days ago</span><span><i class="clg on"></i> taken <i class="clg"></i> missed</span><span>Today</span></div></div>
+    ${recent.length ? `<h2>Recent days</h2><div class="card">${recent.map(d => `<div class="list-item"><div class="grow"><b>${esc(niceDate(d))}</b></div>
+      <span class="small ${tot(inOf(d).w) >= g ? 'up' : 'muted'}">${Math.round(tot(inOf(d).w))} oz</span><span class="small" style="width:72px;text-align:right">${tot(inOf(d).c) >= S.creaGoal ? `${r1(tot(inOf(d).c))} g ✓` : '–'}</span></div>`).join('')}</div>` : ''}
+    <p class="note">Goals: ${g} oz water, ${S.creaGoal} g creatine, ${S.bottle} oz bottle. <a href="#" data-a="tab" data-t="settings">Change</a></p>`;
+}
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
   for (const r of S.routines) for (const it of r.items){
@@ -1362,7 +1416,7 @@ function vProgress(){
   const wkLabel = d0 => { const m0 = iso(monday(new Date())); return d0 === m0 ? 'This week' : d0 === iso(addDays(monday(new Date()), -7)) ? 'Last week' : 'Week of ' + new Date(d0 + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
   const groups = []; for (const x of [...S.sessions].reverse().slice(0, 60)){ const k = iso(monday(new Date(x.date + 'T12:00'))); if (!groups.length || groups[groups.length - 1].k !== k) groups.push({k, list:[]}); groups[groups.length - 1].list.push(x); }
   return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">How your training is going, lift by lift.</p>
-  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['overview', 'Overview'], ['lifts', 'Lifts'], ['history', 'History']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
+  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['overview', 'Overview'], ['lifts', 'Lifts'], ['water', 'Water'], ['history', 'History']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
   ${pSeg === 'overview' ? `
   ${tw || lw ? `<div style="margin-top:18px">${tw ? recapCard(tw, 'This week so far') : ''}${lw ? recapCard(lw, 'Last week') : ''}</div>` : ''}
   ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : ''}
@@ -1385,7 +1439,7 @@ function vProgress(){
   <h2>Body weight</h2><div class="card">
     <div class="row"><input id="bwIn" inputmode="decimal" placeholder="Today's weight (${U()})" value=""><button class="btn-sm" style="min-height:48px" data-a="logBw">Log</button></div>
     ${S.bw.length ? `<div class="row between small" style="margin:12px 0 4px"><span class="muted">Latest</span><b>${fmtW(S.bw[S.bw.length - 1].kg)} ${U()} · ${esc(niceDate(S.bw[S.bw.length - 1].date))}</b></div>${chart(S.bw.map(b => ({date:b.date, e1:b.kg})), 320, 110, 'Body weight trend')}` : '<p class="muted small" style="margin-top:10px">Weigh in once or twice a week, same time of day. The trend matters more than any single day.</p>'}</div>
-  ` : `
+  ` : pSeg === 'water' ? waterTab() : `
   ${yearCard()}
   ${(() => { const rs = S.routines.filter(r => S.sessions.filter(x => x.routineId === r.id).length > 1);
     return rs.length ? `<h2>Compare weeks</h2><div class="card">${rs.map(r => `<div class="list-item tap" data-a="compare" data-rid="${r.id}">${sq(routineGroup(r.name))}<div class="grow"><div style="font-weight:600">${esc(r.name)}</div>
@@ -1761,7 +1815,7 @@ function aiText(){
       L.push(`| ${nm(h[h.length - 1].it)} | ${h.length} | ${f(h[0])} | ${f(h[h.length - 1])} | ${f(best)} | ${be ? fmtW(be) + ' ' + U() : '–'} | ${prn} |`); }
   }
   const ins = insights();
-  const days = Object.keys(S.intake || {}).sort().slice(-30);
+  const days = Object.keys(S.intake || {}).sort().filter(d => tot(S.intake[d].w) || tot(S.intake[d].c));
   if (days.length) L.push('', `## Water and creatine (goals: ${S.waterGoal} oz water, ${S.creaGoal} g creatine a day)`, ...days.map(d => `- ${d}: water ${r1(tot(S.intake[d].w))} oz, creatine ${r1(tot(S.intake[d].c))} g`));
   if (ins.length) L.push('', '## What the app currently suggests', ...ins.map(x => `- ${x.h}: ${x.t}`));
   L.push('', '## Full workout log');
@@ -1970,6 +2024,7 @@ const A = {
   inMore: () => openModal({t:'intake'}),
   inChip: d => { addIntake(d.k, +d.v); closeModal(); toast(`Added ${d.v} ${d.k === 'w' ? 'oz' : 'g'}`); },
   inCustom: d => { const v = num($(d.k === 'w' ? '#inW' : '#inC').value); if (!(v > 0)){ toast('Enter an amount'); return; } addIntake(d.k, v); closeModal(); toast(`Added ${r1(v)} ${d.k === 'w' ? 'oz' : 'g'}`); },
+  wDay: d => { wSel = d.d; render(); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
