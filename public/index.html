@@ -158,7 +158,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .restsel{width:auto;min-height:36px;padding:4px 28px 4px 12px;border-radius:999px;font-size:13px;font-weight:700;background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%}
 .intake{padding:12px 14px} .irow{display:flex;align-items:flex-start;gap:12px;padding:6px 0} .irow .sq{margin-top:2px} .irow + .irow{border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
 .ibar{height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin:6px 0 4px} .ibar i{display:block;height:100%;border-radius:99px;transition:width .3s}
-.ibtns{display:flex;gap:6px;align-items:center;flex:none} .ibig{min-height:40px;padding:6px 12px}
+.ibtns{display:flex;gap:6px;align-items:center;flex:none} .ibig{min-height:40px;padding:6px 12px} .cafb{padding:6px 10px;min-width:46px}
 :root{--water:#60a5fa}
 .wring{display:flex;align-items:center;gap:16px} .wring svg{flex:none}
 .wring-big{font-size:30px;font-weight:800;fill:var(--ink);letter-spacing:-.03em} .wring-small{font-size:11px;fill:var(--muted)}
@@ -170,6 +170,11 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .wchart .wb{cursor:pointer} .wchart .wb.sel rect:last-of-type{stroke:var(--ink);stroke-width:1.5}
 .cstrip{display:grid;grid-template-columns:repeat(30,1fr);gap:3px;margin-top:12px} .cstrip i{aspect-ratio:1;border-radius:50%;border:1.5px solid var(--line2)} .cstrip i.on{background:#34d399;border-color:#34d399}
 .clg.on{background:#34d399;border-color:#34d399} .clg{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line2);vertical-align:-1px;margin:0 3px 0 6px}
+.week-card .streak{text-align:center;background:var(--panel2);border-radius:14px;padding:8px 12px} .week-card .streak b{display:block;font-size:24px;line-height:1} .week-card .streak span{font-size:10.5px;color:var(--muted)}
+.wdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px} .wdays div{display:flex;flex-direction:column;align-items:center;gap:3px}
+.wdays i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:800;background:var(--panel2);border:1.5px solid var(--line2);color:#fff}
+.wdays .done i{background:var(--grad);border-color:transparent} .wdays .miss i{border-color:rgba(248,113,113,.6)} .wdays .today i{border-color:var(--p2)} .wdays .rest i,.wdays .soc i{opacity:.6}
+.wdays span{font-size:11px;font-weight:700} .wdays small{font-size:9.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -490,7 +495,7 @@ const niceDate = s => new Date(s + 'T12:00').toLocaleDateString(undefined, {week
 const e1 = (w, r) => (r > 0 && r <= 12) ? (r === 1 ? w : w * (1 + r / 30)) : null; // Epley; ignore >12 reps
 
 /* ---------- state ---------- */
-const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:180, intake:{}, waterGoal:120, creaGoal:5, bottle:40, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
+const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:180, intake:{}, cafLimit:400, waterGoal:120, creaGoal:5, bottle:40, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(blank(), s); } catch(e){} return null; }
 let S = load();
 if (!S) S = blank();
@@ -569,6 +574,7 @@ const ICON = {
   star:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   drop:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   scale:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9.5a5 5 0 0 1 8 0l-2.6 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  cup:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9h12v5.5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.6M8 3.5c-.8 1 .8 2 0 3M12 3.5c-.8 1 .8 2 0 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   pill:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-35 12 12)"/><path d="M9.6 8.6l4.8 6.8" stroke="currentColor" stroke-width="2"/></svg>'};
 const GROUPS = {push:['#a78bfa','lift'], pull:['#60a5fa','lift'], arms:['#f472b6','lift'], legs:['#34d399','lift'], core:['#fbbf24','lift'], soccer:['#fbbf24','ball'], other:['#8e8e96','lift']};
 const MUSCLE_GROUP = {chest:'push', shoulders:'push', triceps:'push', lats:'pull', 'middle back':'pull', traps:'pull', 'lower back':'pull', biceps:'arms', forearms:'arms',
@@ -1005,15 +1011,13 @@ function planMatch(m0 = monday(new Date())){
 }
 const doneCount = m0 => planMatch(m0).filter(Boolean).length;
 const planNote = x => x.planDay != null && x.planDay !== sDow(x) ? ` · ${DAYS_FULL[x.planDay]}'s workout` : '';
-function consistency(){
-  const planned = S.week.filter(Boolean).length, m0 = monday(new Date()), weeks = [];
-  for (let k = 7; k >= 0; k--){
-    const a = iso(addDays(m0, -7 * k)), b = iso(addDays(m0, -7 * k + 7));
-    weeks.push(doneCount(addDays(m0, -7 * k)));
-  }
-  let streak = 0;
-  if (planned){ let i = weeks.length - 1; if (weeks[i] < planned) i--; for (; i >= 0 && weeks[i] >= planned; i--) streak++; }
-  return {planned, weeks, streak};
+// Weeks in a row you trained (lifting or soccer), counting back from this week, or last week while this one is still empty. Rest days never break it.
+function weekStreak(){ const now = new Date(), has = k => { const m = addDays(monday(now), -7 * k), b = iso(m), e = iso(addDays(m, 7)); return S.sessions.some(x => x.date >= b && x.date < e); };
+  let n = 0; for (let k = has(0) ? 0 : 1; has(k); k++) n++; return n; }
+function consistency(){ // lifting workouts per week for the last 8 weeks vs your planned lifting days (soccer days left out)
+  const planned = S.week.filter(w => w && w !== 'soccer').length, m0 = monday(new Date()), weeks = [];
+  for (let k = 7; k >= 0; k--){ const a = iso(addDays(m0, -7 * k)), b = iso(addDays(m0, -7 * k + 7)); weeks.push(S.sessions.filter(x => x.kind !== 'soccer' && x.date >= a && x.date < b).length); }
+  return {planned, weeks, streak:weekStreak()};
 }
 // Insight cards, most urgent first: warnings, then what to do next, then wins, then the rest. Each is one card, not one per lift.
 function insights(){
@@ -1069,6 +1073,10 @@ function insights(){
   if (logged.length >= 3){ const avg = tot(past.map(x => tot(x.w))) / 7; if (avg < S.waterGoal * .8) rest.push({k:'info', tag:'Water', h:'Water below your goal', t:`You averaged ${Math.round(avg)} oz a day over the last week, against a ${S.waterGoal} oz goal. ${(b => `That's about ${b} more bottle${b === 1 ? '' : 's'} a day.`)(r1((S.waterGoal - avg) / S.bottle))}`}); }
   const cmiss = past.filter(x => tot(x.c) < S.creaGoal).length;
   if (past.some(x => tot(x.c) > 0) && cmiss >= 2) rest.push({k:'info', tag:'Creatine', h:`Creatine missed ${cmiss} of the last 7 days`, t:'Creatine works by keeping your muscles topped up, so taking it every day matters more than the time you take it.'});
+  const fT = tot(inOf(day(0)).f), fOver = past.filter(x => tot(x.f) > S.cafLimit).length, late = past.filter(x => (x.ft || []).some(t => new Date(t).getHours() >= 16)).length;
+  if (fT > S.cafLimit) warn.unshift({k:'warn', tag:'Caffeine', h:`${Math.round(fT)} mg caffeine today`, t:`That's over your ${S.cafLimit} mg limit. More than that is linked to jitters, a faster heart rate and worse sleep; skip the next one.`});
+  else if (fOver >= 2) rest.push({k:'info', tag:'Caffeine', h:`Over ${S.cafLimit} mg on ${fOver} of the last 7 days`, t:'About 400 mg a day is the usual safe limit for healthy adults.'});
+  if (late >= 3) rest.push({k:'info', tag:'Caffeine', h:'Late caffeine', t:`You had caffeine after 4 PM on ${late} of the last 7 days. Caffeine 6 hours before bed can still cut sleep, and sleep is when you recover.`});
   return [...warn, ...next, ...good, ...rest];
 }
 
@@ -1112,7 +1120,7 @@ function render(){
   keepAwake();
 }
 
-let pSeg = 'overview'; // Progress sub-tab
+let pSeg = 'history'; // Progress sub-tab
 const REST_OPTS = [45, 60, 90, 120, 150, 180, 210, 240, 300];
 let allIns = false;
 let justDone = ''; // the set just ticked, so only that row flashes // Progress shows the 3 most useful insights until expanded
@@ -1228,8 +1236,7 @@ function yearCard(){ // year in review: a day grid from Jan to Dec + headline st
       for (const st of it.sets.filter(work)) vol += disp(st.w || 0) * st.r; }
   }
   // weeks in a row with any session (lifting or soccer), counting back from this week (or last week if this one is still empty)
-  const wkHas = k => { const m = addDays(monday(now), -7 * k), b = iso(m), e = iso(addDays(m, 7)); return S.sessions.some(x => x.date >= b && x.date < e); };
-  let streak = 0; for (let k = wkHas(0) ? 0 : 1; wkHas(k); k++) streak++;
+  const streak = weekStreak();
   const first = new Date(Math.max(new Date(y, 0, 1), new Date(lifts.length ? lifts[0].date + 'T12:00' : now))), perWk = r1(lifts.length / Math.max(1, (now - first) / (7 * 864e5)));
   const best = mon.indexOf(Math.max(...mon)), M = i => new Date(y, i, 1).toLocaleDateString(undefined, {month:'short'});
   const start = monday(new Date(y, 0, 1)), weeks = Math.round((addDays(monday(new Date(y, 11, 31)), 7) - start) / (7 * 864e5));
@@ -1249,7 +1256,19 @@ function yearCard(){ // year in review: a day grid from Jan to Dec + headline st
 const inOf = d => (S.intake || {})[d] || {w:[], c:[]};
 const tot = a => (a || []).reduce((n, x) => n + x, 0);
 function inStreak(k, goal){ let n = 0, d = new Date(); if (tot(inOf(iso(d))[k]) < goal) d = addDays(d, -1); while (tot(inOf(iso(d))[k]) >= goal){ n++; d = addDays(d, -1); } return n; }
-function addIntake(k, v){ if (!(v > 0)) return; const t = iso(new Date()), I = S.intake || (S.intake = {}), x = I[t] || (I[t] = {w:[], c:[]}); (x[k] || (x[k] = [])).push(v); save(); buzz(); }
+function addIntake(k, v){ if (!(v > 0)) return; const t = iso(new Date()), I = S.intake || (S.intake = {}), x = I[t] || (I[t] = {w:[], c:[]}); (x[k] || (x[k] = [])).push(v);
+  if (k === 'f') (x.ft || (x.ft = [])).push(Date.now()); // caffeine keeps the time too (late caffeine and sleep)
+  save(); buzz(); }
+const cafLast = d => { const ft = inOf(d).ft || []; return ft.length ? ft[ft.length - 1] : null; };
+const clock = t => new Date(t).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+function cafRow(){
+  const t = inOf(iso(new Date())), f = tot(t.f), L = S.cafLimit, over = f > L, last = cafLast(iso(new Date()));
+  return `<div class="irow"><span class="sq" style="--c:#fbbf24">${ICON.cup}</span>
+    <div class="grow"><div class="row between"><b>Caffeine</b><span class="small ${over ? 'down' : 'muted'}">${Math.round(f)} / ${L} mg${over ? ' · over limit' : ''}</span></div>
+      <div class="ibar"><i style="width:${Math.min(100, f / L * 100)}%;background:${over ? 'var(--danger)' : '#fbbf24'}"></i></div>
+      <div class="row between"><span class="small muted">${last ? `Last at ${clock(last)}` : 'None yet today'}</span>
+      <div class="ibtns">${(t.f || []).length ? `<button class="btn-icon btn-sm" data-a="inUndo" data-k="f" aria-label="Undo last caffeine">↺</button>` : ''}${[90, 150, 200].map(v => `<button class="btn-sm ibig cafb" data-a="inAdd" data-k="f" data-v="${v}">${v}</button>`).join('')}</div></div></div></div>`;
+}
 function intakeCard(){
   const t = inOf(iso(new Date())), w = tot(t.w), c = tot(t.c), ws = inStreak('w', S.waterGoal), cs = inStreak('c', S.creaGoal);
   const row = (k, ic, col, label, have, goal, unit, streak, main, more) => `<div class="irow"><span class="sq" style="--c:${col}">${ICON[ic]}</span>
@@ -1259,6 +1278,7 @@ function intakeCard(){
       <div class="ibtns">${(t[k] || []).length ? `<button class="btn-icon btn-sm" data-a="inUndo" data-k="${k}" aria-label="Undo last ${label.toLowerCase()}">↺</button>` : ''}${more}${main}</div></div></div></div>`;
   return `<div class="card intake">${row('w', 'drop', '#60a5fa', 'Water', w, S.waterGoal, 'oz', ws,
       `<button class="btn-sm ibig" data-a="inAdd" data-k="w" data-v="${S.bottle}">+${S.bottle} oz</button>`, `<button class="btn-icon btn-sm" data-a="inMore" aria-label="Add a different amount">+</button>`)}
+    ${cafRow()}
     ${row('c', 'pill', '#34d399', 'Creatine', c, S.creaGoal, 'g', cs, `<button class="btn-sm ibig" data-a="inAdd" data-k="c" data-v="${S.creaGoal}">+${S.creaGoal} g</button>`, '')}
     ${(() => { const lb = S.bw[S.bw.length - 1], today = lb && lb.date === iso(new Date()), due = !lb || (Date.now() - new Date(lb.date + 'T12:00')) / 864e5 >= 7;
       return `<div class="irow"><span class="sq" style="--c:#c084fc">${ICON.scale}</span><div class="grow"><div class="row between"><b>Body weight</b>
@@ -1283,7 +1303,7 @@ function waterTab(){
       <rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="${Math.min(4, bw / 2)}" fill="${v ? 'var(--water)' : 'var(--line2)'}" opacity="${v >= g || !v ? 1 : .55}"><title>${niceDate(d)}: ${Math.round(v)} oz</title></rect></g>`; }).join('');
   const sv = tot(inOf(sel).w), sc = tot(inOf(sel).c);
   const strip = d30.map(d => tot(inOf(d).c) >= S.creaGoal ? `<i class="on" title="${niceDate(d)}: taken"></i>` : `<i title="${niceDate(d)}: missed"></i>`).join('');
-  const recent = days(14).reverse().filter(d => tot(inOf(d).w) || tot(inOf(d).c));
+  const recent = days(14).reverse().filter(d => tot(inOf(d).w) || tot(inOf(d).c) || tot(inOf(d).f));
   return `<div class="card wring">
       <svg viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="${Math.round(w)} of ${g} oz today"><circle cx="64" cy="64" r="${R}" fill="none" stroke="var(--panel2)" stroke-width="11"/>
         <circle cx="64" cy="64" r="${R}" fill="none" stroke="var(--water)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}" transform="rotate(-90 64 64)" class="wring-arc"/>
@@ -1305,9 +1325,14 @@ function waterTab(){
         ${c >= S.creaGoal ? '<span class="small up">Today ✓</span>' : `<button class="btn-sm ibig" data-a="inAdd" data-k="c" data-v="${S.creaGoal}">+${S.creaGoal} g</button>`}</div>
       <div class="cstrip">${strip}</div>
       <div class="row between small muted" style="margin-top:6px"><span>30 days ago</span><span><i class="clg on"></i> taken <i class="clg"></i> missed</span><span>Today</span></div></div>
+    ${(() => { const L = S.cafLimit, f = tot(inOf(today).f), d7 = days(8).slice(0, 7).map(d => tot(inOf(d).f)), last = cafLast(today), over30 = d30.filter(d => tot(inOf(d).f) > L).length;
+      return `<h2>Caffeine</h2><div class="card"><div class="row between"><div><b>${Math.round(f)} mg today</b><div class="small muted">${last ? `Last at ${clock(last)} · ` : ''}limit ${L} mg</div></div>
+        <div class="ibtns">${[90, 150, 200].map(v => `<button class="btn-sm ibig cafb" data-a="inAdd" data-k="f" data-v="${v}">${v}</button>`).join('')}</div></div>
+        <div class="ibar" style="height:8px;margin-top:10px"><i style="width:${Math.min(100, f / L * 100)}%;background:${f > L ? 'var(--danger)' : '#fbbf24'}"></i></div>
+        <div class="row between small muted" style="margin-top:8px"><span>Avg ${Math.round(d7.reduce((a, b) => a + b, 0) / 7)} mg a day, last 7</span><span>${over30 ? `Over the limit ${over30}× in 30 days` : 'Never over the limit in 30 days'}</span></div></div>`; })()}
     ${recent.length ? `<h2>Recent days</h2><div class="card">${recent.map(d => `<div class="list-item"><div class="grow"><b>${esc(niceDate(d))}</b></div>
-      <span class="small ${tot(inOf(d).w) >= g ? 'up' : 'muted'}">${Math.round(tot(inOf(d).w))} oz</span><span class="small" style="width:72px;text-align:right">${tot(inOf(d).c) >= S.creaGoal ? `${r1(tot(inOf(d).c))} g ✓` : '–'}</span></div>`).join('')}</div>` : ''}
-    <p class="note">Goals: ${g} oz water, ${S.creaGoal} g creatine, ${S.bottle} oz bottle. <a href="#" data-a="tab" data-t="settings">Change</a></p>`;
+      <span class="small ${tot(inOf(d).w) >= g ? 'up' : 'muted'}">${Math.round(tot(inOf(d).w))} oz</span><span class="small" style="width:58px;text-align:right">${tot(inOf(d).c) >= S.creaGoal ? `${r1(tot(inOf(d).c))} g ✓` : '–'}</span><span class="small ${tot(inOf(d).f) > S.cafLimit ? 'down' : 'muted'}" style="width:62px;text-align:right">${tot(inOf(d).f) ? Math.round(tot(inOf(d).f)) + ' mg' : '–'}</span></div>`).join('')}</div>` : ''}
+    <p class="note">Goals: ${g} oz water, ${S.creaGoal} g creatine, ${S.bottle} oz bottle, caffeine under ${S.cafLimit} mg. <a href="#" data-a="tab" data-t="settings">Change</a></p>`;
 }
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
@@ -1323,6 +1348,15 @@ function weightsCard(){ // each planned lift: first logged weight -> next sessio
     <div class="muted small">${fmtW(x.first)} → <b style="color:var(--ink)">${fmtW(x.next)} ${U()}</b> next time${x.bump ? ' · going up' : ''}</div></div>
     ${x.gain >= .5 ? `<span class="arrow up">▲ +${r1(x.gain)} ${U()}</span>` : '<span class="arrow flat">– same</span>'}</div>`).join('')}
     <p class="note" style="margin-top:8px">From your starting weight to what the app will load next session.</p></div>`;
+}
+function thisWeekCard(c){
+  const now = new Date(), pm = planMatch(), td = dow(now), rc = weekRecap(0) || {prs:0, sets:0};
+  const lift = S.week.map((w, i) => ({w, i})).filter(x => x.w && x.w !== 'soccer'), done = lift.filter(x => pm[x.i]).length;
+  return `<div class="card week-card" style="margin-top:18px"><div class="row between"><div><span class="tag">This week</span><h3 style="margin:6px 0 0">${done} of ${lift.length} lifting days done</h3></div>
+      <div class="streak"><b>${c.streak}</b><span>week${c.streak === 1 ? '' : 's'} in a row</span></div></div>
+    <div class="wdays">${DAYS.map((d, i) => { const w = S.week[i], r = S.routines.find(x => x.id === w), x = pm[i], st = x ? 'done' : !w ? 'rest' : w === 'soccer' ? 'soc' : i < td ? 'miss' : i === td ? 'today' : '';
+      return `<div class="${st}"><i>${x ? '✓' : w === 'soccer' ? '⚽' : ''}</i><span>${d}</span><small>${r ? esc(r.name.split(' ')[0]) : w === 'soccer' ? 'Soccer' : 'Rest'}</small></div>`; }).join('')}</div>
+    <div class="row between small muted" style="margin-top:10px"><span>${rc.sets} working sets</span><span>${rc.prs} PR${rc.prs === 1 ? '' : 's'}</span><span>${Object.keys(weekSets()).length} muscles trained</span></div></div>`;
 }
 function recapCard(rc, label){
   return `<div class="card recap"><span class="tag">${label}</span>
@@ -1416,22 +1450,18 @@ function vProgress(){
   const wkLabel = d0 => { const m0 = iso(monday(new Date())); return d0 === m0 ? 'This week' : d0 === iso(addDays(monday(new Date()), -7)) ? 'Last week' : 'Week of ' + new Date(d0 + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
   const groups = []; for (const x of [...S.sessions].reverse().slice(0, 60)){ const k = iso(monday(new Date(x.date + 'T12:00'))); if (!groups.length || groups[groups.length - 1].k !== k) groups.push({k, list:[]}); groups[groups.length - 1].list.push(x); }
   return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">How your training is going, lift by lift.</p>
-  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['overview', 'Overview'], ['lifts', 'Lifts'], ['water', 'Water'], ['history', 'History']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
+  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['history', 'History'], ['overview', 'Overview'], ['lifts', 'Lifts'], ['water', 'Water']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
   ${pSeg === 'overview' ? `
-  ${tw || lw ? `<div style="margin-top:18px">${tw ? recapCard(tw, 'This week so far') : ''}${lw ? recapCard(lw, 'Last week') : ''}</div>` : ''}
+  ${thisWeekCard(c)}
   ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : ''}
   <h2>Insights</h2>${ins.length ? ins.slice(0, allIns ? 99 : 3).map(x => `<div class="card insight ${x.k}"><span class="tag">${x.tag || (x.k === 'good' ? 'Went up' : x.k === 'warn' ? 'Stalled' : 'Next step')}</span><h3>${esc(x.h)}</h3><p>${esc(x.t)}</p></div>`).join('') + (ins.length > 3 ? `<button class="full btn-ghost" data-a="allIns">${allIns ? 'Show fewer' : `Show all ${ins.length} insights`}</button>` : '') : '<p class="muted">Nothing yet. Log a couple of workouts and this fills in.</p>'}
   <h2>Sets per muscle</h2><div class="card bars">${muscles.length ? muscles.map(mu => { const n = ws[mu] || 0;
     return `<div class="b"><div class="row between small"><span style="text-transform:capitalize">${esc(mu)}</span><span class="${n >= 10 ? 'up' : 'muted'}">${r1(n)} sets</span></div>
     <div class="track"><div class="zone" style="left:${10 / 24 * 100}%;width:${10 / 24 * 100}%"></div><div class="fill ${n >= 10 ? 'ok' : ''}" style="width:${Math.min(100, n / 24 * 100)}%"></div></div></div>`; }).join('')
     + '<p class="note" style="margin-top:8px">Shaded zone = 10 to 20 hard sets a week, the range research links to better growth. Sets that hit a muscle indirectly count as half (Pelland 2024).</p>' : '<p class="muted">No sets yet this week.</p>'}</div>
-  <h2>Consistency</h2><div class="card"><div class="row between"><span><b style="font-size:30px;font-weight:800;letter-spacing:-.04em">${c.streak}</b> ${c.planned ? `week streak` : 'No days planned'}</span><span class="muted small">${c.planned} planned / week</span></div>
-    <div class="weeks">${c.weeks.map((n, k) => `<div class="${c.planned && n >= c.planned ? 'met' : ''} ${k === 7 ? 'now' : ''}" style="height:${Math.max(4, n / maxW * 100)}%" title="${n} workouts"></div>`).join('')}</div>
+  <h2>Last 8 weeks</h2><div class="card"><div class="row between"><span class="small muted">Lifting workouts per week</span><span class="small muted">plan: ${c.planned} a week</span></div>
+    <div class="weeks" style="margin-top:10px">${c.weeks.map((n, k) => `<div class="${c.planned && n >= c.planned ? 'met' : ''} ${k === 7 ? 'now' : ''}" style="height:${Math.max(4, n / maxW * 100)}%" title="${n} workouts"></div>`).join('')}</div>
     <div class="row between small muted" style="margin-top:4px"><span>8 weeks ago</span><span>This week</span></div></div>
-  ${(() => { const lw2 = loadWeeks(), mx = Math.max(1, ...lw2), sp = loadSpike(), rated = S.sessions.filter(x => x.rpe).length;
-    return `<h2>Training load</h2><div class="card"><div class="row between"><span><b style="font-size:30px;font-weight:800;letter-spacing:-.04em">${lw2[7].toLocaleString()}</b> <span class="muted small">this week</span></span>${sp ? `<span class="arrow ${sp.ratio > 1.5 ? 'down' : sp.ratio < 0.8 ? 'flat' : 'up'}">${sp.ratio.toFixed(1)}× usual</span>` : ''}</div>
-    <div class="weeks">${lw2.map((n, k) => `<div class="${k === 7 ? 'now' : n ? 'met' : ''}" style="height:${Math.max(4, n / mx * 100)}%" title="${n}"></div>`).join('')}</div>
-    <p class="note" style="margin-top:10px">Load = effort (1–10) × minutes, for lifting and soccer (session-RPE method). ${rated ? 'Keep weekly jumps under about 1.5× your usual.' : 'Rate each workout and practice to fill this in.'}</p></div>`; })()}
   ` : pSeg === 'lifts' ? `
   ${weightsCard()}
   <h2>Your lifts</h2><div class="card">${lifts.length ? lifts.map(l => `<div class="list-item tap" data-a="demo" data-id="${esc(l.id)}">${sq(groupOf(l.last.it))}<div class="grow"><div style="font-weight:600">${esc(l.name)}</div>
@@ -1514,6 +1544,7 @@ function vSettings(){
   <div class="setrow"><span>Theme</span><div class="seg"><button class="${(S.theme || 'dark') === 'dark' ? 'on' : ''}" data-a="theme" data-v="dark">Dark</button><button class="${S.theme === 'light' ? 'on' : ''}" data-a="theme" data-v="light">Light</button></div></div>
   <div class="setrow"><span>Water goal<small>Per day, in oz</small></span><input class="winput" data-ch="inGoal" data-k="waterGoal" inputmode="numeric" value="${S.waterGoal}"></div>
   <div class="setrow"><span>Bottle size<small>The one-tap water button, in oz</small></span><input class="winput" data-ch="inGoal" data-k="bottle" inputmode="numeric" value="${S.bottle}"></div>
+  <div class="setrow"><span>Caffeine limit<small>Per day, in mg (400 is the usual adult guideline)</small></span><input class="winput" data-ch="inGoal" data-k="cafLimit" inputmode="numeric" value="${S.cafLimit}"></div>
   <div class="setrow"><span>Creatine per day<small>In grams</small></span><input class="winput" data-ch="inGoal" data-k="creaGoal" inputmode="decimal" value="${S.creaGoal}"></div>
   <div class="setrow"><span>Rest between sets<small>Every exercise, unless you set one on an exercise</small></span><select data-ch="rest">${REST_OPTS.map(s => `<option value="${s}" ${s === S.rest ? 'selected' : ''}>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</option>`).join('')}</select></div></div>
   <h2>Account</h2><div class="card">${AUTH ? `
@@ -1662,11 +1693,13 @@ function drawModal(){
       ${r ? `<button class="full" style="margin-top:8px" data-a="oApply" data-s="save">Save as the order for every ${esc(r.name)}</button>` : ''}`;
   }
   if (modal.t === 'intake'){
-    h = head('Add water or creatine') + `<label class="f">Water (oz)</label><div class="chips-wrap">${[8, 12, 16, 20, 24, 32, S.bottle].filter((v, i, a) => a.indexOf(v) === i).map(v => `<button class="btn-sm" data-a="inChip" data-k="w" data-v="${v}">+${v} oz</button>`).join('')}</div>
+    h = head('Add water, creatine or caffeine') + `<label class="f">Water (oz)</label><div class="chips-wrap">${[8, 12, 16, 20, 24, 32, S.bottle].filter((v, i, a) => a.indexOf(v) === i).map(v => `<button class="btn-sm" data-a="inChip" data-k="w" data-v="${v}">+${v} oz</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input id="inW" inputmode="decimal" placeholder="Other amount (oz)"><button class="btn-sm" style="min-height:48px" data-a="inCustom" data-k="w">Add</button></div>
       <label class="f">Creatine (g)</label><div class="chips-wrap">${[3, 5, 10].map(v => `<button class="btn-sm" data-a="inChip" data-k="c" data-v="${v}">+${v} g</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input id="inC" inputmode="decimal" placeholder="Other amount (g)"><button class="btn-sm" style="min-height:48px" data-a="inCustom" data-k="c">Add</button></div>
-      <p class="note" style="margin-top:12px">Goals and bottle size are in Settings.</p>`;
+      <label class="f">Caffeine (mg)</label><div class="chips-wrap">${[50, 90, 150, 200, 300].map(v => `<button class="btn-sm" data-a="inChip" data-k="f" data-v="${v}">+${v} mg</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><input id="inF" inputmode="numeric" placeholder="Other amount (mg)"><button class="btn-sm" style="min-height:48px" data-a="inCustom" data-k="f">Add</button></div>
+      <p class="note" style="margin-top:12px">Goals, bottle size and the caffeine limit are in Settings.</p>`;
   }
   if (modal.t === 'stale'){
     const a = S.active, last = lastActive(a), done = a.items.reduce((n, it) => n + it.sets.filter(st => st.done).length, 0), at = x => new Date(x).toLocaleString(undefined, {weekday:'short', hour:'numeric', minute:'2-digit'});
@@ -1815,8 +1848,8 @@ function aiText(){
       L.push(`| ${nm(h[h.length - 1].it)} | ${h.length} | ${f(h[0])} | ${f(h[h.length - 1])} | ${f(best)} | ${be ? fmtW(be) + ' ' + U() : '–'} | ${prn} |`); }
   }
   const ins = insights();
-  const days = Object.keys(S.intake || {}).sort().filter(d => tot(S.intake[d].w) || tot(S.intake[d].c));
-  if (days.length) L.push('', `## Water and creatine (goals: ${S.waterGoal} oz water, ${S.creaGoal} g creatine a day)`, ...days.map(d => `- ${d}: water ${r1(tot(S.intake[d].w))} oz, creatine ${r1(tot(S.intake[d].c))} g`));
+  const days = Object.keys(S.intake || {}).sort().filter(d => tot(S.intake[d].w) || tot(S.intake[d].c) || tot(S.intake[d].f));
+  if (days.length) L.push('', `## Water, creatine and caffeine (goals: ${S.waterGoal} oz water, ${S.creaGoal} g creatine; caffeine limit ${S.cafLimit} mg a day)`, ...days.map(d => `- ${d}: water ${r1(tot(S.intake[d].w))} oz, creatine ${r1(tot(S.intake[d].c))} g, caffeine ${Math.round(tot(S.intake[d].f))} mg${cafLast(d) ? ` (last at ${clock(cafLast(d))})` : ''}`));
   if (ins.length) L.push('', '## What the app currently suggests', ...ins.map(x => `- ${x.h}: ${x.t}`));
   L.push('', '## Full workout log');
   for (const x of S.sessions){
@@ -2020,10 +2053,10 @@ const A = {
     closeModal(); toast(d.s === 'save' && r ? `Saved for every ${r.name}` : 'Order changed for this workout');
   },
   inAdd: d => { addIntake(d.k, +d.v); render(); },
-  inUndo: d => { const x = inOf(iso(new Date())); if ((x[d.k] || []).length){ const v = x[d.k].pop(); save(); render(); toast(`Removed ${r1(v)} ${d.k === 'w' ? 'oz' : 'g'}`); } },
+  inUndo: d => { const x = inOf(iso(new Date())); if ((x[d.k] || []).length){ const v = x[d.k].pop(); if (d.k === 'f' && x.ft) x.ft.pop(); save(); render(); toast(`Removed ${r1(v)} ${({w:'oz', c:'g', f:'mg'}[d.k])}`); } },
   inMore: () => openModal({t:'intake'}),
-  inChip: d => { addIntake(d.k, +d.v); closeModal(); toast(`Added ${d.v} ${d.k === 'w' ? 'oz' : 'g'}`); },
-  inCustom: d => { const v = num($(d.k === 'w' ? '#inW' : '#inC').value); if (!(v > 0)){ toast('Enter an amount'); return; } addIntake(d.k, v); closeModal(); toast(`Added ${r1(v)} ${d.k === 'w' ? 'oz' : 'g'}`); },
+  inChip: d => { addIntake(d.k, +d.v); closeModal(); toast(`Added ${d.v} ${({w:'oz', c:'g', f:'mg'}[d.k])}`); },
+  inCustom: d => { const v = num($({w:'#inW', c:'#inC', f:'#inF'}[d.k]).value); if (!(v > 0)){ toast('Enter an amount'); return; } addIntake(d.k, v); closeModal(); toast(`Added ${r1(v)} ${({w:'oz', c:'g', f:'mg'}[d.k])}`); },
   wDay: d => { wSel = d.d; render(); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
