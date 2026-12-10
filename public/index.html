@@ -155,6 +155,9 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .card.just{animation:flash .9s ease-out;border-color:var(--p)}
 .winput{width:64px;min-height:40px;text-align:center;padding:6px;font-weight:700}
 .restsel{width:auto;min-height:36px;padding:4px 28px 4px 12px;border-radius:999px;font-size:13px;font-weight:700;background-position:calc(100% - 14px) 50%,calc(100% - 9px) 50%}
+.intake{padding:12px 14px} .irow{display:flex;align-items:flex-start;gap:12px;padding:6px 0} .irow .sq{margin-top:2px} .irow + .irow{border-top:1px solid var(--line);padding-top:12px;margin-top:6px}
+.ibar{height:6px;border-radius:99px;background:var(--panel2);overflow:hidden;margin:6px 0 4px} .ibar i{display:block;height:100%;border-radius:99px;transition:width .3s}
+.ibtns{display:flex;gap:6px;align-items:center;flex:none} .ibig{min-height:40px;padding:6px 12px}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -466,7 +469,7 @@ const niceDate = s => new Date(s + 'T12:00').toLocaleDateString(undefined, {week
 const e1 = (w, r) => (r > 0 && r <= 12) ? (r === 1 ? w : w * (1 + r / 30)) : null; // Epley; ignore >12 reps
 
 /* ---------- state ---------- */
-const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:180, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
+const blank = () => ({v:1, fav:[], prog:0, aiPass:'', chat:[], aiNotes:{}, theme:'dark', units:'lb', rest:180, intake:{}, waterGoal:120, creaGoal:5, bottle:40, notes:{}, bw:[], routines:[], week:[null,null,null,null,null,null,null], sessions:[], active:null, custom:[], lastBackup:null, hideInstall:false});
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v) return Object.assign(blank(), s); } catch(e){} return null; }
 let S = load();
 if (!S) S = blank();
@@ -495,7 +498,7 @@ function mergeState(local, remote, preferRemote){
   return Object.assign(blank(), nw, {
     sessions: union('sessions', 'id').filter(x => !dead.has(x.id)).sort((a, b) => a.start - b.start),
     bw: union('bw', 'date').sort((a, b) => a.date < b.date ? -1 : 1), custom: union('custom', 'id'),
-    notes: {...(old.notes || {}), ...(nw.notes || {})}, deleted: [...dead], aiPass: local.aiPass || '',
+    notes: {...(old.notes || {}), ...(nw.notes || {})}, intake: {...(old.intake || {}), ...(nw.intake || {})}, deleted: [...dead], aiPass: local.aiPass || '',
     updated: Math.max(local.updated || 0, remote.updated || 0)});
 }
 function queueSync(){ if (AUTH){ clearTimeout(syncT); syncT = setTimeout(sync, 1500); } }
@@ -542,7 +545,9 @@ const exInfo = it => LIBMAP[it.exId] || {id:it.exId, name:it.name, primary:it.pr
 const ICON = {
   lift:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   ball:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8.2l3.4 2.5-1.3 3.9H9.9l-1.3-3.9z" fill="currentColor"/></svg>',
-  star:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'};
+  star:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  drop:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  pill:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-35 12 12)"/><path d="M9.6 8.6l4.8 6.8" stroke="currentColor" stroke-width="2"/></svg>'};
 const GROUPS = {push:['#a78bfa','lift'], pull:['#60a5fa','lift'], arms:['#f472b6','lift'], legs:['#34d399','lift'], core:['#fbbf24','lift'], soccer:['#fbbf24','ball'], other:['#8e8e96','lift']};
 const MUSCLE_GROUP = {chest:'push', shoulders:'push', triceps:'push', lats:'pull', 'middle back':'pull', traps:'pull', 'lower back':'pull', biceps:'arms', forearms:'arms',
   quadriceps:'legs', hamstrings:'legs', glutes:'legs', calves:'legs', adductors:'legs', abductors:'legs', abdominals:'core'};
@@ -1063,6 +1068,7 @@ function vToday(){
   let h = `<div class="row between"><div class="eyebrow">${DAYS_FULL[d]} &middot; ${dayDate.toLocaleDateString(undefined, {month:'long', day:'numeric'})}</div>${isToday ? '' : '<button class="btn-sm chip-btn" data-a="pickDay" data-i="">Back to today</button>'}</div>
     <h1>${r ? `${esc(r.name)} <em>day</em>` : soccer ? 'Soccer <em>day</em>' : 'Rest <em>day</em>'}</h1>
     <p class="lede">${!isToday ? (future ? (r ? 'Coming up. Preview it, or start it now and it counts for today.' : `Nothing to lift on ${DAYS_FULL[d]}.`) : dayDone.length ? 'What you did that day.' : r ? 'Not logged. Start it now and it counts for today.' : `${DAYS_FULL[d]} had no lifting planned.`) : r ? 'Beat last time, one set at a time.' : soccer ? 'Practice today. No lifting planned.' : 'No workout planned today. Rest is part of the plan.'}</p>${weekDots(d, selWk)}`;
+  if (isToday) h += intakeCard();
   if (ios && !standalone && !S.hideInstall) h += `<div class="card insight warn"><span class="tag">Keep your data</span><h3>Add to Home Screen</h3>
     <p class="small">Safari can wipe saved data after about a week of not opening it. Installed, it stays. Tap Share, then <b>Add to Home Screen</b>.</p>
     <button class="btn-sm btn-ghost" data-a="hideInstall">Got it</button></div>`;
@@ -1162,6 +1168,22 @@ function yearCard(){ // year in review: a day grid from Jan to Dec + headline st
     <div class="ystats"><div><b class="hi">${streak} week${streak === 1 ? '' : 's'}</b><span>Current streak</span></div><div><b>${perWk}</b><span>Workouts per week</span></div>
       <div><b>${fmt.format(Math.round(vol))} ${U()}</b><span>Lifted this year</span></div><div><b>${prs}</b><span>Personal records</span></div></div>
     ${mon[best] ? `<p class="small muted" style="margin-top:10px">Best month: ${new Date(y, best, 1).toLocaleDateString(undefined, {month:'long'})} · ${mon[best]} workout${mon[best] === 1 ? '' : 's'}</p>` : ''}</div>`;
+}
+// Water (oz) and creatine (g): a list of amounts per day, so the last one can be undone. Streak = days in a row at goal (today counts once you hit it).
+const inOf = d => (S.intake || {})[d] || {w:[], c:[]};
+const tot = a => (a || []).reduce((n, x) => n + x, 0);
+function inStreak(k, goal){ let n = 0, d = new Date(); if (tot(inOf(iso(d))[k]) < goal) d = addDays(d, -1); while (tot(inOf(iso(d))[k]) >= goal){ n++; d = addDays(d, -1); } return n; }
+function addIntake(k, v){ if (!(v > 0)) return; const t = iso(new Date()), I = S.intake || (S.intake = {}), x = I[t] || (I[t] = {w:[], c:[]}); (x[k] || (x[k] = [])).push(v); save(); buzz(); }
+function intakeCard(){
+  const t = inOf(iso(new Date())), w = tot(t.w), c = tot(t.c), ws = inStreak('w', S.waterGoal), cs = inStreak('c', S.creaGoal);
+  const row = (k, ic, col, label, have, goal, unit, streak, main, more) => `<div class="irow"><span class="sq" style="--c:${col}">${ICON[ic]}</span>
+    <div class="grow"><div class="row between"><b>${label}</b><span class="small ${have >= goal ? 'up' : 'muted'}">${r1(have)} / ${goal} ${unit}${have >= goal ? ' ✓' : ''}</span></div>
+      <div class="ibar"><i style="width:${Math.min(100, have / goal * 100)}%;background:${col}"></i></div>
+      <div class="row between"><span class="small muted">${streak ? `${streak}-day streak` : 'No streak yet'}</span>
+      <div class="ibtns">${(t[k] || []).length ? `<button class="btn-icon btn-sm" data-a="inUndo" data-k="${k}" aria-label="Undo last ${label.toLowerCase()}">↺</button>` : ''}${more}${main}</div></div></div></div>`;
+  return `<div class="card intake">${row('w', 'drop', '#60a5fa', 'Water', w, S.waterGoal, 'oz', ws,
+      `<button class="btn-sm ibig" data-a="inAdd" data-k="w" data-v="${S.bottle}">+${S.bottle} oz</button>`, `<button class="btn-icon btn-sm" data-a="inMore" aria-label="Add a different amount">+</button>`)}
+    ${row('c', 'pill', '#34d399', 'Creatine', c, S.creaGoal, 'g', cs, `<button class="btn-sm ibig" data-a="inAdd" data-k="c" data-v="${S.creaGoal}">+${S.creaGoal} g</button>`, '')}</div>`;
 }
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
@@ -1366,6 +1388,9 @@ function vSettings(){
   <div class="card rows" style="margin-top:18px">
   <div class="setrow"><span>Units</span><div class="seg"><button class="${S.units === 'lb' ? 'on' : ''}" data-a="units" data-u="lb">lb</button><button class="${S.units === 'kg' ? 'on' : ''}" data-a="units" data-u="kg">kg</button></div></div>
   <div class="setrow"><span>Theme</span><div class="seg"><button class="${(S.theme || 'dark') === 'dark' ? 'on' : ''}" data-a="theme" data-v="dark">Dark</button><button class="${S.theme === 'light' ? 'on' : ''}" data-a="theme" data-v="light">Light</button></div></div>
+  <div class="setrow"><span>Water goal<small>Per day, in oz</small></span><input class="winput" data-ch="inGoal" data-k="waterGoal" inputmode="numeric" value="${S.waterGoal}"></div>
+  <div class="setrow"><span>Bottle size<small>The one-tap water button, in oz</small></span><input class="winput" data-ch="inGoal" data-k="bottle" inputmode="numeric" value="${S.bottle}"></div>
+  <div class="setrow"><span>Creatine per day<small>In grams</small></span><input class="winput" data-ch="inGoal" data-k="creaGoal" inputmode="decimal" value="${S.creaGoal}"></div>
   <div class="setrow"><span>Rest between sets<small>Every exercise, unless you set one on an exercise</small></span><select data-ch="rest">${REST_OPTS.map(s => `<option value="${s}" ${s === S.rest ? 'selected' : ''}>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</option>`).join('')}</select></div></div>
   <h2>Account</h2><div class="card">${AUTH ? `
   <p class="small">Signed in as <b>${esc(AUTH.user)}</b>. Every change syncs to your account, so a new phone or a wiped browser gets it all back.</p>
@@ -1493,6 +1518,13 @@ function drawModal(){
         <button class="btn-icon btn-sm" data-a="oMove" data-k="${k}" data-d="1" ${k < modal.ord.length - 1 ? '' : 'disabled'} aria-label="Move ${esc(nm(src[i]))} down">↓</button></div>`).join('')}</div>
       <button class="btn-primary nostep" style="margin-top:12px" data-a="oApply" data-s="once">${live ? 'Just this workout' : 'Start in this order (just today)'}</button>
       ${r ? `<button class="full" style="margin-top:8px" data-a="oApply" data-s="save">Save as the order for every ${esc(r.name)}</button>` : ''}`;
+  }
+  if (modal.t === 'intake'){
+    h = head('Add water or creatine') + `<label class="f">Water (oz)</label><div class="chips-wrap">${[8, 12, 16, 20, 24, 32, S.bottle].filter((v, i, a) => a.indexOf(v) === i).map(v => `<button class="btn-sm" data-a="inChip" data-k="w" data-v="${v}">+${v} oz</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><input id="inW" inputmode="decimal" placeholder="Other amount (oz)"><button class="btn-sm" style="min-height:48px" data-a="inCustom" data-k="w">Add</button></div>
+      <label class="f">Creatine (g)</label><div class="chips-wrap">${[3, 5, 10].map(v => `<button class="btn-sm" data-a="inChip" data-k="c" data-v="${v}">+${v} g</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><input id="inC" inputmode="decimal" placeholder="Other amount (g)"><button class="btn-sm" style="min-height:48px" data-a="inCustom" data-k="c">Add</button></div>
+      <p class="note" style="margin-top:12px">Goals and bottle size are in Settings.</p>`;
   }
   if (modal.t === 'preview'){
     const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
@@ -1631,6 +1663,8 @@ function aiText(){
       L.push(`| ${nm(h[h.length - 1].it)} | ${h.length} | ${f(h[0])} | ${f(h[h.length - 1])} | ${f(best)} | ${be ? fmtW(be) + ' ' + U() : '–'} | ${prn} |`); }
   }
   const ins = insights();
+  const days = Object.keys(S.intake || {}).sort().slice(-30);
+  if (days.length) L.push('', `## Water and creatine (goals: ${S.waterGoal} oz water, ${S.creaGoal} g creatine a day)`, ...days.map(d => `- ${d}: water ${r1(tot(S.intake[d].w))} oz, creatine ${r1(tot(S.intake[d].c))} g`));
   if (ins.length) L.push('', '## What the app currently suggests', ...ins.map(x => `- ${x.h}: ${x.t}`));
   L.push('', '## Full workout log');
   for (const x of S.sessions){
@@ -1806,6 +1840,11 @@ const A = {
     if (!live){ openModal({t:'preview', r:m.r, p:m.p}); toast(`Saved. Every ${r.name} uses this order now.`); return; }
     closeModal(); toast(d.s === 'save' && r ? `Saved for every ${r.name}` : 'Order changed for this workout');
   },
+  inAdd: d => { addIntake(d.k, +d.v); render(); },
+  inUndo: d => { const x = inOf(iso(new Date())); if ((x[d.k] || []).length){ const v = x[d.k].pop(); save(); render(); toast(`Removed ${r1(v)} ${d.k === 'w' ? 'oz' : 'g'}`); } },
+  inMore: () => openModal({t:'intake'}),
+  inChip: d => { addIntake(d.k, +d.v); closeModal(); toast(`Added ${d.v} ${d.k === 'w' ? 'oz' : 'g'}`); },
+  inCustom: d => { const v = num($(d.k === 'w' ? '#inW' : '#inC').value); if (!(v > 0)){ toast('Enter an amount'); return; } addIntake(d.k, v); closeModal(); toast(`Added ${r1(v)} ${d.k === 'w' ? 'oz' : 'g'}`); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
@@ -1866,6 +1905,7 @@ const IN = {
 };
 const CH = {
   day: t => { S.week[t.dataset.i] = t.value || null; save(); render(); },
+  inGoal: t => { const v = num(t.value); if (!(v > 0)){ t.value = S[t.dataset.k]; return; } S[t.dataset.k] = v; save(); toast('Saved'); },
   rest: t => { S.rest = +t.value; save(); if (S.active && tab === 'today') render(); toast(`Rest set to ${fmtRest(S.rest)}`); },
   wset: t => { const v = num(t.value), w = S.wset || (S.wset = {}); if (v == null) delete w[t.dataset.id]; else w[t.dataset.id] = {kg:fromDisp(v), t:Date.now()}; save(); drawModal(); },
   cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
