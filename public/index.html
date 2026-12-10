@@ -15,6 +15,9 @@
 <style>
 /* Plexy app theme (matches the Plexy spending tracker): black, purple glow, rounded cards, floating tab bar */
 :root{
+  /* motion tokens (see .claude/skills/plexy-motion) */
+  --ease-out:cubic-bezier(.2,.8,.2,1); --ease-ios:cubic-bezier(.32,.72,0,1); --ease-in:cubic-bezier(.4,0,1,1); --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --d-fast:.18s; --d-med:.28s; --d-slow:.4s;
   --bg:#000; --panel:#111113; --panel2:#1a1a1d; --ink:#fff; --muted:#8e8e96; --line:#232327; --line2:#2f2f35;
   --p:#8b5cf6; --p2:#a78bfa; --p-soft:rgba(139,92,246,.16); --grad:linear-gradient(135deg,#a78bfa,#7c3aed);
   --danger:#f87171; --warn:#fbbf24; --glow:0 10px 30px rgba(139,92,246,.35); --nav-bg:rgba(17,17,19,.78);
@@ -53,17 +56,17 @@ header.top{max-width:560px;margin:0 auto;display:flex;align-items:center;justify
   background:var(--panel);border:1px solid var(--line);white-space:nowrap}
 .status-pill i{width:7px;height:7px;border-radius:50%;background:var(--p2);box-shadow:0 0 0 3px rgba(167,139,250,.2)}
 main{max-width:560px;margin:0 auto;padding:12px 16px calc(130px + var(--safe-b))}
-main.anim > *{animation:rise .22s cubic-bezier(.2,.8,.2,1) both}
+main.anim > *{animation:rise .22s var(--ease-out) both}
 main.anim > *:nth-child(2){animation-delay:.02s} main.anim > *:nth-child(n+3){animation-delay:.04s}
 @keyframes rise{from{opacity:.35;transform:translateY(6px)}to{opacity:1;transform:none}}
-#modal.out{animation:fadeout .18s ease forwards;pointer-events:none} .set.just{border-radius:12px} #modal.out #sheet{animation:sheetdown .18s cubic-bezier(.4,0,1,1) forwards}
-@keyframes fadeout{to{opacity:0}} @keyframes sheetdown{to{transform:translateY(40%)}}
+#modal.out{animation:fadeout var(--d-med) ease forwards;pointer-events:none} .set.just{border-radius:12px} #modal.out #sheet{animation:sheetdown var(--d-med) var(--ease-in) forwards}
+@keyframes fadeout{to{opacity:0}} @keyframes sheetdown{to{transform:translateY(100%)}}
 .set.just{animation:flash .6s ease-out}
 @keyframes flash{from{background:rgba(139,92,246,.35)}to{background:transparent}}
-#rest:not([hidden]){animation:slideup .25s cubic-bezier(.2,.8,.2,1)}
+#rest:not([hidden]){animation:slideup .25s var(--ease-out)}
 @keyframes slideup{from{transform:translateY(24px);opacity:0}}
-.exgrid .excard{animation:rise .22s cubic-bezier(.2,.8,.2,1) both} .exgrid .excard:nth-child(2){animation-delay:.02s} .exgrid .excard:nth-child(n+3){animation-delay:.04s}
-.excard .bm.on{animation:pop .3s cubic-bezier(.2,.8,.2,1)}
+.exgrid.enter .excard{animation:rise var(--d-fast) var(--ease-out) both} .exgrid.enter .excard:nth-child(2){animation-delay:.03s} .exgrid.enter .excard:nth-child(n+3){animation-delay:.05s}
+.excard .bm.on{animation:pop .3s var(--ease-out)}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}
 .confetti i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:fall 1.3s cubic-bezier(.25,.6,.4,1) forwards}
 @keyframes fall{to{transform:translate(var(--x),95vh) rotate(var(--r));opacity:0}}
@@ -88,7 +91,7 @@ p{margin:6px 0}
 .grow{flex:1;min-width:0}
 /* buttons */
 button{background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:12px 18px;min-height:48px;font-weight:700;font-size:15px;
-  transition:transform .14s cubic-bezier(.2,.8,.2,1),background-color .15s,opacity .15s}
+  transition:transform .14s var(--ease-out),background-color .15s,opacity .15s}
 button:active{transform:scale(.96)}
 button:disabled{opacity:.4}
 .btn-primary{border:0;background:var(--ink);color:var(--bg);width:100%;min-height:54px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
@@ -111,7 +114,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .dots{display:flex;gap:3px;margin:16px -4px 14px;position:relative}
 .dots .dot{position:relative;z-index:1} .dots .dot.sel{background:none;border-color:transparent}
 .dot-ind{position:absolute;left:0;top:0;bottom:0;border-radius:14px;background:var(--p-soft);border:1px solid rgba(139,92,246,.45);opacity:0;pointer-events:none;
-  transition:transform .45s cubic-bezier(.34,1.56,.64,1),width .45s cubic-bezier(.34,1.56,.64,1),opacity .2s} /* small spring overshoot */
+  transition:transform .45s var(--ease-spring),width .45s var(--ease-spring),opacity .2s} /* small spring overshoot */
 .wknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px}
 .wknav div{text-align:center;display:flex;flex-direction:column;line-height:1.2} .wknav span{font-size:12px;color:var(--muted)}
 .wknav .btn-icon{font-size:22px;width:44px;height:44px} .wknav .btn-icon:disabled{opacity:.3}
@@ -131,7 +134,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .list-item:first-child{border-top:0}
 .card > .list-item:first-child{padding-top:2px}
 .card > .list-item:last-child{padding-bottom:2px}
-.tap{cursor:pointer;transition:transform .14s cubic-bezier(.2,.8,.2,1)}
+.tap{cursor:pointer;transition:transform .14s var(--ease-out)}
 .tap:active{transform:scale(.985)}
 .regions{display:flex;gap:8px;overflow-x:auto;margin:18px -16px 0;padding:2px 16px 4px;scrollbar-width:none} .regions::-webkit-scrollbar{display:none}
 .rg{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:70px;min-height:0;padding:10px 8px;border-radius:18px;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
@@ -165,7 +168,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 :root{--water:#60a5fa}
 .wring{display:flex;align-items:center;gap:16px} .wring svg{flex:none}
 .wring-big{font-size:30px;font-weight:800;fill:var(--ink);letter-spacing:-.03em} .wring-small{font-size:11px;fill:var(--muted)}
-.wring-arc{transition:stroke-dashoffset .6s cubic-bezier(.32,.72,0,1)}
+.wring-arc{transition:stroke-dashoffset .6s var(--ease-ios)}
 .wstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .wstats div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 8px;display:flex;flex-direction:column;gap:2px;text-align:center}
 .wstats b{font-size:22px;letter-spacing:-.02em} .wstats b small{font-size:12px;color:var(--muted);font-weight:600} .wstats span{font-size:10.5px;color:var(--muted);line-height:1.25}
@@ -178,6 +181,11 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .wdays i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:800;background:var(--panel2);border:1.5px solid var(--line2);color:#fff}
 .wdays .done i{background:var(--grad);border-color:transparent} .wdays .miss i{border-color:rgba(248,113,113,.6)} .wdays .today i{border-color:var(--p2)} .wdays .rest i,.wdays .soc i{opacity:.6}
 .wdays span{font-size:11px;font-weight:700} .wdays small{font-size:9.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bwstats b{font-size:20px} .bwseg{margin-bottom:4px} .bwseg button{min-height:32px;font-size:13px;padding:4px 6px}
+.bwchart .grid{stroke:var(--line);stroke-width:1} .bwchart .lab{font-size:10px;fill:var(--muted)}
+.bwchart .dot{fill:var(--p2);opacity:.45;stroke:var(--panel);stroke-width:2} .bwchart .dot.sel{opacity:1}
+.bwchart .trend{fill:none;stroke:var(--p2);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.bwlg{display:inline-block;margin-right:6px;vertical-align:middle} .bwlg.dot{width:8px;height:8px;border-radius:50%;background:var(--p2);opacity:.45} .bwlg.line{width:16px;height:3px;border-radius:2px;background:var(--p2)}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -238,19 +246,20 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .set .last{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .set input{text-align:center;padding:8px 4px;min-height:46px;font-weight:700;font-size:17px;border-radius:12px}
 .tick{min-height:46px;padding:0;font-size:19px;color:var(--muted);border-radius:14px}
-.set.done .tick{background:var(--grad);color:#fff;border-color:transparent;box-shadow:var(--glow);animation:pop .3s cubic-bezier(.2,.8,.2,1)}
+.set.done .tick{background:var(--grad);color:#fff;border-color:transparent;box-shadow:var(--glow);animation:pop .3s var(--ease-out)}
 .set.done input{border-color:rgba(139,92,246,.45);background:var(--p-soft)}
 /* floating tab bar */
 nav{position:fixed;left:14px;right:14px;bottom:calc(10px + var(--safe-b));max-width:532px;margin:0 auto;background:var(--nav-bg);
   -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:1px solid var(--line);border-radius:28px;
   display:grid;grid-template-columns:1fr 1fr 70px 1fr 1fr;padding:6px;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.3)}
 #navPill{position:absolute;left:0;top:6px;bottom:6px;border-radius:20px;background:var(--p-soft);opacity:0;pointer-events:none;
-  transition:transform .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1),opacity .2s}
+  transition:transform .42s var(--ease-ios),width .42s var(--ease-ios),opacity .2s}
 nav button{position:relative;z-index:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--muted);
   padding:6px 0;border-radius:20px;min-height:0}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--ink)}
-nav button.on svg{color:var(--p2);animation:pop .35s cubic-bezier(.2,.8,.2,1)}
+nav button.on svg{color:var(--p2);animation:navpop var(--d-slow) var(--ease-spring)}
+@keyframes navpop{from{transform:scale(.86)}}
 nav button:active{transform:scale(.92)}
 nav .add{width:56px;height:56px;border-radius:50%;background:var(--grad);color:#fff;margin:-22px auto 0;justify-content:center;box-shadow:var(--glow);border:4px solid var(--bg);padding:0}
 nav .add svg{width:26px;height:26px;color:#fff}
@@ -270,24 +279,30 @@ nav .add.live{animation:pulse 2s ease-in-out infinite}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:flex;align-items:flex-end;justify-content:center;animation:fadein .25s ease}
 #app{view-transition-name:app}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
-::view-transition-old(app){display:none}
+/* page content crossfades (UA plus-lighter blend: no dark dip); fixed chrome stays put and live */
+::view-transition-old(app){animation:var(--d-fast) ease both vt-fade-out}
 ::view-transition-group(app){animation:none}
+nav{view-transition-name:nav} header.top{view-transition-name:hdr} #rest{view-transition-name:rest} #toast{view-transition-name:toast}
+::view-transition-group(nav),::view-transition-group(hdr),::view-transition-group(rest),::view-transition-group(toast),
+::view-transition-new(nav),::view-transition-new(hdr),::view-transition-new(rest),::view-transition-new(toast){animation:none}
+::view-transition-old(nav),::view-transition-old(hdr),::view-transition-old(rest),::view-transition-old(toast){display:none}
+@keyframes vt-fade-out{to{opacity:0}}
 /* weeks/days page like iOS: old and new sit side by side and move together, so nothing overlaps or goes dark */
-html[data-nav=fwd]::view-transition-old(app),html[data-nav=back]::view-transition-old(app){display:block;animation:.4s cubic-bezier(.32,.72,0,1) both vt-out-l}
+html[data-nav=fwd]::view-transition-old(app),html[data-nav=back]::view-transition-old(app){display:block;animation:.4s var(--ease-ios) both vt-out-l}
 html[data-nav=back]::view-transition-old(app){animation-name:vt-out-r}
-html[data-nav=fwd]::view-transition-new(app){animation:.4s cubic-bezier(.32,.72,0,1) both vt-in-r}
-html[data-nav=back]::view-transition-new(app){animation:.4s cubic-bezier(.32,.72,0,1) both vt-in-l}
+html[data-nav=fwd]::view-transition-new(app){animation:.4s var(--ease-ios) both vt-in-r}
+html[data-nav=back]::view-transition-new(app){animation:.4s var(--ease-ios) both vt-in-l}
 html[data-nav=day]::view-transition-new(app){animation:.24s ease both vt-soft}
 @keyframes vt-out-l{to{transform:translateX(calc(-100% - 16px))}} @keyframes vt-out-r{to{transform:translateX(calc(100% + 16px))}}
 @keyframes vt-in-r{from{transform:translateX(calc(100% + 16px))}} @keyframes vt-in-l{from{transform:translateX(calc(-100% - 16px))}} @keyframes vt-soft{from{opacity:.55}}
 @keyframes fb-in-r{from{opacity:.35;transform:translateX(36px)}} @keyframes fb-in-l{from{opacity:.35;transform:translateX(-36px)}}
 main.anim.fwd > *{animation-name:fb-in-r} main.anim.back > *{animation-name:fb-in-l}
 #app img:not(.ld),#sheet img:not(.ld){opacity:0} #app img,#sheet img{transition:opacity .35s ease}
-::view-transition-new(app){animation:vtin .28s cubic-bezier(.2,.8,.2,1) both}
-@keyframes vtin{from{opacity:.4;transform:translateY(8px)}}
+::view-transition-new(app){animation:var(--d-med) var(--ease-out) both vtin}
+@keyframes vtin{from{opacity:0;transform:translateY(6px)}}
 @keyframes fadein{from{opacity:0}}
 .sheet{background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:30px 30px 0 0;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;
-  padding:12px 16px calc(20px + var(--safe-b));animation:sheetup .4s cubic-bezier(.32,.72,0,1) both;will-change:transform}
+  padding:12px 16px calc(20px + var(--safe-b));animation:sheetup .4s var(--ease-ios) both;will-change:transform}
 .sheet::before{content:"";display:block;width:40px;height:5px;border-radius:9px;background:var(--line2);margin:0 auto 6px}
 @keyframes sheetup{from{transform:translateY(105%)}to{transform:none}}
 .sheet-head{display:flex;align-items:center;gap:10px;padding:8px 0 12px;position:sticky;top:-12px;background:var(--panel);z-index:2}
@@ -306,12 +321,12 @@ ol.steps li::before{content:counter(s);width:26px;height:26px;border-radius:50%;
 .bars .b{margin:12px 0}
 .bars .track{height:8px;background:var(--panel2);border-radius:99px;position:relative;overflow:hidden;margin-top:7px}
 .bars .fill{height:100%;border-radius:99px;background:var(--line2);transform-origin:left}
-main.anim .bars .fill,main.anim .meterbar i{animation:grow .3s cubic-bezier(.2,.8,.2,1) both}
+main.anim .bars .fill,main.anim .meterbar i{animation:grow .3s var(--ease-out) both}
 .bars .fill.ok{background:var(--grad)}
 .bars .zone{position:absolute;top:0;bottom:0;background:rgba(167,139,250,.12)}
 .weeks{display:flex;gap:8px;align-items:flex-end;height:110px;margin-top:14px}
 .weeks div{flex:1;background:var(--panel2);border-radius:10px;min-height:4px;transform-origin:bottom}
-main.anim .weeks div{animation:growY .3s cubic-bezier(.2,.8,.2,1) both}
+main.anim .weeks div{animation:growY .3s var(--ease-out) both}
 .weeks div.met{background:rgba(167,139,250,.45)}
 .weeks div.now{background:var(--grad)}
 .insight{display:block}
@@ -324,7 +339,7 @@ main.anim .weeks div{animation:growY .3s cubic-bezier(.2,.8,.2,1) both}
 .seg button{flex:1;border:0;background:none;min-height:38px;padding:6px 11px;font-size:14px;font-weight:600;color:var(--muted)}
 .seg button.on{background:var(--ink);color:var(--bg)}
 .pseg{position:relative} .pseg button{position:relative;z-index:1;transition:color .25s} .pseg button.on{background:none}
-.seg-ind{position:absolute;left:0;top:3px;bottom:3px;border-radius:999px;background:var(--ink);opacity:0;transition:transform .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1)}
+.seg-ind{position:absolute;left:0;top:3px;bottom:3px;border-radius:999px;background:var(--ink);opacity:0;transition:transform .42s var(--ease-ios),width .42s var(--ease-ios)}
 .chev{color:var(--muted);font-size:20px;line-height:1;margin-left:2px}
 .sq svg{width:21px;height:21px} .excard .ph svg{width:44px;height:44px}
 .sq{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:19px;flex:none;color:var(--c,#888);background:color-mix(in srgb,var(--c,#888) 20%,var(--panel2))}
@@ -349,7 +364,7 @@ main.anim .weeks div{animation:growY .3s cubic-bezier(.2,.8,.2,1) both}
 .setrow .seg button{min-width:56px}
 .setrow select{width:auto;min-width:96px}
 body.focus nav{transform:translateY(160%)}
-nav{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+nav{transition:transform .3s var(--ease-out)}
 #toast button{background:none;border:0;color:var(--p);font-weight:800;padding:0 0 0 14px;min-height:0;font-size:14px}
 textarea{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line2);background:var(--panel2);outline:none;font:inherit;font-size:16px;color:inherit;resize:vertical}
 textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px var(--p-soft)}
@@ -398,7 +413,7 @@ textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px var(--p-soft)}
 .send{width:48px;height:48px;min-height:0;padding:0;border-radius:50%;flex:none;font-size:20px;background:var(--grad);color:#fff;border:0;box-shadow:var(--glow)}
 .chips-wrap .chip-btn{min-height:34px}
 #toast{position:fixed;left:50%;bottom:calc(96px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:999px;
-  padding:11px 18px;font-size:14px;font-weight:600;z-index:60;white-space:nowrap;max-width:92vw;animation:pop .3s cubic-bezier(.2,.8,.2,1)}
+  padding:11px 18px;font-size:14px;font-weight:600;z-index:60;white-space:nowrap;max-width:92vw;animation:pop .3s var(--ease-out)}
 .note{font-size:12.5px;color:var(--muted);margin:18px 4px 0;line-height:1.55}
 </style>
 </head>
@@ -1124,8 +1139,8 @@ function render(){
   const app = $('#app'), key = tab + (S.active ? 'w' : '') + (tab === 'progress' ? pSeg : tab === 'today' ? `${selWk}.${selDay}` : '');
   if (render.key === key) app.classList.remove('anim');
   app.innerHTML = (tab === 'today' && S.active) ? vWorkout() : v();
-  if (render.key !== key && swap.on){ render.key = key; countUps(app); }
-  if (render.key !== key && !swap.on){ app.classList.remove('anim', 'fwd', 'back'); void app.offsetWidth; app.classList.add('anim'); const nd = document.documentElement.dataset.nav; if (nd === 'fwd' || nd === 'back') app.classList.add(nd); render.key = key; countUps(app);
+  if (render.key !== key && swap.on) render.key = key;
+  if (render.key !== key && !swap.on){ app.classList.remove('anim', 'fwd', 'back'); void app.offsetWidth; app.classList.add('anim'); const nd = document.documentElement.dataset.nav; if (nd === 'fwd' || nd === 'back') app.classList.add(nd); if (!render.key) countUps(app); render.key = key;
     clearTimeout(render.t); render.t = setTimeout(() => app.classList.remove('anim', 'fwd', 'back'), 360); } // play once: later redraws (sync, typing) must not restart the fade
   else app.querySelectorAll('[data-count]').forEach(el => { el.textContent = (el.dataset.fmt === 'k' ? (+el.dataset.count).toLocaleString() : el.dataset.count) + (el.dataset.suf || ''); });
   const streak = consistency().streak;
@@ -1351,6 +1366,54 @@ function waterTab(){
       <span class="small ${tot(inOf(d).w) >= g ? 'up' : 'muted'}">${Math.round(tot(inOf(d).w))} oz</span><span class="small" style="width:58px;text-align:right">${tot(inOf(d).c) >= S.creaGoal ? `${r1(tot(inOf(d).c))} g ✓` : '–'}</span><span class="small ${tot(inOf(d).f) > S.cafLimit ? 'down' : 'muted'}" style="width:62px;text-align:right">${tot(inOf(d).f) ? Math.round(tot(inOf(d).f)) + ' mg' : '–'}</span></div>`).join('')}</div>` : ''}
     <p class="note">Goals: ${g} oz water, ${S.creaGoal} g creatine, ${S.bottle} oz bottle, caffeine under ${S.cafLimit} mg. <a href="#" data-a="tab" data-t="settings">Change</a></p>`;
 }
+// Progress > Weight: log, chart with a 7-day trend, change and pace, averages by week/month/year, every weigh-in.
+let bwRange = '3m', bwGran = 'week', bwSel = null;
+const bwTrend = (list, d) => { const a = iso(addDays(new Date(d + 'T12:00'), -6)), win = list.filter(b => b.date >= a && b.date <= d); return win.reduce((n, b) => n + b.kg, 0) / win.length; };
+function weightTab(){
+  const now = new Date(), all = S.bw, last = all[all.length - 1];
+  const logRow = `<div class="card"><div class="row"><input id="bwW" inputmode="decimal" placeholder="Today's weight (${U()})" style="flex:1"><button class="btn-sm btn-lime" style="min-height:48px" data-a="logBw" data-src="#bwW">Log</button></div>
+    <p class="note" style="margin-top:6px">Same time each morning, 2 to 3 times a week. Logging twice in a day keeps the later one.</p></div>`;
+  if (!all.length) return logRow + '<div class="card empty"><h3>No weigh-ins yet</h3><p>Your trend shows up here after a few entries.</p></div>';
+  const days = {'1m':30, '3m':91, '6m':182, '1y':365, all:1e5}[bwRange], since = iso(addDays(now, -days));
+  let pts = all.filter(b => b.date >= since); if (pts.length < 2) pts = all.slice(-Math.max(2, pts.length));
+  const tr = pts.map(b => ({date:b.date, kg:bwTrend(all, b.date)})), D = kg => disp(kg);
+  const first = tr[0], end = tr[tr.length - 1], spanD = Math.max(1, (new Date(end.date) - new Date(first.date)) / 864e5);
+  const perWk = (D(end.kg) - D(first.kg)) / spanD * 7, lo = D(last.kg) * .0025, hi = D(last.kg) * .005;
+  // chart: weigh-ins as dots, the 7-day trend as a line, one axis
+  const W = 336, H = 160, L = 36, R = 10, T = 10, B = 22, t0 = new Date(pts[0].date).getTime(), t1 = new Date(pts[pts.length - 1].date).getTime();
+  const vals = pts.map(b => D(b.kg)).concat(tr.map(b => D(b.kg))), mn = Math.floor(Math.min(...vals) - .5), mx = Math.ceil(Math.max(...vals) + .5);
+  const X = d => t1 === t0 ? (L + W - R) / 2 : L + (new Date(d).getTime() - t0) / (t1 - t0) * (W - L - R), Y = v => T + (mx - v) / (mx - mn || 1) * (H - T - B);
+  const sel = bwSel && pts.some(b => b.date === bwSel) ? bwSel : last.date, sp = pts.find(b => b.date === sel) || last;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" class="bwchart" role="img" aria-label="Body weight, ${pts.length} weigh-ins, 7-day trend">
+      <line x1="${L}" x2="${W - R}" y1="${Y(mx)}" y2="${Y(mx)}" class="grid"/><line x1="${L}" x2="${W - R}" y1="${Y(mn)}" y2="${Y(mn)}" class="grid"/><line x1="${L}" x2="${W - R}" y1="${Y((mx + mn) / 2)}" y2="${Y((mx + mn) / 2)}" class="grid"/>
+      <text x="${L - 6}" y="${Y(mx) + 4}" text-anchor="end" class="lab">${mx}</text><text x="${L - 6}" y="${Y((mx + mn) / 2) + 4}" text-anchor="end" class="lab">${r1((mx + mn) / 2)}</text><text x="${L - 6}" y="${Y(mn) + 4}" text-anchor="end" class="lab">${mn}</text>
+      <text x="${L}" y="${H - 4}" class="lab">${esc(niceDate(pts[0].date))}</text><text x="${W - R}" y="${H - 4}" text-anchor="end" class="lab">${esc(niceDate(pts[pts.length - 1].date))}</text>
+      ${pts.map(b => `<circle cx="${X(b.date)}" cy="${Y(D(b.kg))}" r="${b.date === sel ? 5.5 : 4}" class="dot${b.date === sel ? ' sel' : ''}"/>`).join('')}
+      ${tr.length > 1 ? `<polyline points="${tr.map(b => `${X(b.date)},${Y(D(b.kg))}`).join(' ')}" class="trend"/>` : ''}
+      ${pts.map((b, i) => { const x = X(b.date), xl = i ? (x + X(pts[i - 1].date)) / 2 : L, xr = i < pts.length - 1 ? (x + X(pts[i + 1].date)) / 2 : W - R;
+        return `<rect x="${xl}" y="0" width="${Math.max(.5, xr - xl)}" height="${H - B}" fill="transparent" data-a="bwPt" data-d="${b.date}"><title>${niceDate(b.date)}: ${fmtW(b.kg)} ${U()}</title></rect>`; }).join('')}</svg>`;
+  // averages by week / month / year
+  const key = b => bwGran === 'week' ? iso(monday(new Date(b.date + 'T12:00'))) : bwGran === 'month' ? b.date.slice(0, 7) : b.date.slice(0, 4);
+  const groups = []; for (const b of all){ const k = key(b), g = groups[groups.length - 1]; if (g && g.k === k) g.v.push(D(b.kg)); else groups.push({k, v:[D(b.kg)]}); }
+  const lbl = k => bwGran === 'week' ? 'Week of ' + niceDate(k) : bwGran === 'month' ? new Date(k + '-15').toLocaleDateString(undefined, {month:'long', year:'numeric'}) : k;
+  const avgRows = groups.map((g, i) => { const a = g.v.reduce((n, x) => n + x, 0) / g.v.length, pv = i ? groups[i - 1].v.reduce((n, x) => n + x, 0) / groups[i - 1].v.length : null; return {k:g.k, a, c:pv == null ? null : a - pv, n:g.v.length}; }).reverse().slice(0, 12);
+  const chip = (st, k, l, act) => `<button class="${st === k ? 'on' : ''}" data-a="${act}" data-v="${k}">${l}</button>`;
+  return logRow + `<div class="wstats bwstats"><div><b>${fmtW(last.kg)}</b><span>${U()} · ${esc(niceDate(last.date))}</span></div>
+      <div><b class="${perWk > 0 ? 'up' : ''}">${perWk >= 0 ? '+' : '−'}${r1(Math.abs(perWk))}</b><span>${U()} a week</span></div>
+      <div><b>${(D(end.kg) - D(first.kg)) >= 0 ? '+' : '−'}${r1(Math.abs(D(end.kg) - D(first.kg)))}</b><span>${U()} this range</span></div>
+      <div><b>${all.length}</b><span>weigh-ins</span></div></div>
+    <h2>Trend</h2><div class="card"><div class="seg bwseg">${[['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['1y', '1Y'], ['all', 'All']].map(([k, l]) => chip(bwRange, k, l, 'bwRange')).join('')}</div>
+      <p class="small" style="margin:12px 0 4px"><b>${esc(niceDate(sp.date))}</b> · ${fmtW(sp.kg)} ${U()} · trend ${r1(D(bwTrend(all, sp.date)))} ${U()}</p>
+      ${svg}
+      <div class="row small muted" style="gap:14px;margin-top:4px"><span><i class="bwlg dot"></i>Weigh-in</span><span><i class="bwlg line"></i>7-day trend</span></div>
+      <p class="note" style="margin-top:8px">${tr.length > 1 && spanD >= 14 ? `For lean muscle gain, ${r1(lo)} to ${r1(hi)} ${U()} a week (0.25 to 0.5% of body weight) is a common target. ${perWk > hi ? 'You are above it.' : perWk < lo ? 'You are below it.' : 'You are right in that range.'}` : 'Daily weight swings with water and food; the trend line evens that out. Tap a point to see that day.'}</p></div>
+    <h2>Averages</h2><div class="card"><div class="seg bwseg">${[['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']].map(([k, l]) => chip(bwGran, k, l, 'bwGran')).join('')}</div>
+      ${avgRows.map(r => `<div class="list-item"><div class="grow"><b>${esc(lbl(r.k))}</b><div class="muted small">${r.n} weigh-in${r.n === 1 ? '' : 's'}</div></div><b>${r1(r.a)} ${U()}</b>
+        <span class="small ${r.c == null ? 'muted' : r.c > 0 ? 'up' : ''}" style="width:64px;text-align:right">${r.c == null ? '–' : `${r.c >= 0 ? '+' : '−'}${r1(Math.abs(r.c))}`}</span></div>`).join('')}</div>
+    <h2>All weigh-ins</h2><div class="card">${[...all].reverse().slice(0, 30).map(b => `<div class="list-item"><div class="grow">${esc(niceDate(b.date))}</div><b>${fmtW(b.kg)} ${U()}</b>
+      <button class="btn-icon btn-sm btn-ghost" data-a="bwDel" data-d="${b.date}" aria-label="Delete ${esc(niceDate(b.date))}">✕</button></div>`).join('')}
+      ${all.length > 30 ? `<p class="note">Showing the last 30 of ${all.length}. Copy everything in History has them all.</p>` : ''}</div>`;
+}
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
   for (const r of S.routines) for (const it of r.items){
@@ -1467,7 +1530,7 @@ function vProgress(){
   const wkLabel = d0 => { const m0 = iso(monday(new Date())); return d0 === m0 ? 'This week' : d0 === iso(addDays(monday(new Date()), -7)) ? 'Last week' : 'Week of ' + new Date(d0 + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
   const groups = []; for (const x of [...S.sessions].reverse().slice(0, 60)){ const k = iso(monday(new Date(x.date + 'T12:00'))); if (!groups.length || groups[groups.length - 1].k !== k) groups.push({k, list:[]}); groups[groups.length - 1].list.push(x); }
   return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">How your training is going, lift by lift.</p>
-  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['history', 'History'], ['overview', 'Overview'], ['lifts', 'Lifts'], ['water', 'Water']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
+  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['history', 'History'], ['overview', 'Overview'], ['lifts', 'Lifts'], ['water', 'Water'], ['weight', 'Weight']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
   ${pSeg === 'overview' ? `
   ${thisWeekCard(c)}
   ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : ''}
@@ -1483,10 +1546,8 @@ function vProgress(){
   ${weightsCard()}
   <h2>Your lifts</h2><div class="card">${lifts.length ? lifts.map(l => `<div class="list-item tap" data-a="demo" data-id="${esc(l.id)}">${sq(groupOf(l.last.it))}<div class="grow"><div style="font-weight:600">${esc(l.name)}</div>
     <div class="muted small">${l.last.top.w ? `${fmtW(l.last.top.w)} ${U()}` : 'BW'} × ${l.last.top.r} · ${esc(niceDate(l.last.date))}</div></div>${arrow(l.c)}</div>`).join('') : '<p class="muted">No lifts logged yet.</p>'}</div>
-  <h2>Body weight</h2><div class="card">
-    <div class="row"><input id="bwIn" inputmode="decimal" placeholder="Today's weight (${U()})" value=""><button class="btn-sm" style="min-height:48px" data-a="logBw">Log</button></div>
-    ${S.bw.length ? `<div class="row between small" style="margin:12px 0 4px"><span class="muted">Latest</span><b>${fmtW(S.bw[S.bw.length - 1].kg)} ${U()} · ${esc(niceDate(S.bw[S.bw.length - 1].date))}</b></div>${chart(S.bw.map(b => ({date:b.date, e1:b.kg})), 320, 110, 'Body weight trend')}` : '<p class="muted small" style="margin-top:10px">Weigh in once or twice a week, same time of day. The trend matters more than any single day.</p>'}</div>
-  ` : pSeg === 'water' ? waterTab() : `
+  <div class="card tap" data-a="pSeg" data-s="weight" style="margin-top:28px"><div class="row between"><b>Body weight</b><span class="section-link">Weight tab →</span></div></div>
+  ` : pSeg === 'water' ? waterTab() : pSeg === 'weight' ? weightTab() : `
   ${yearCard()}
   ${(() => { const rs = S.routines.filter(r => S.sessions.filter(x => x.routineId === r.id).length > 1);
     return rs.length ? `<h2>Compare weeks</h2><div class="card">${rs.map(r => `<div class="list-item tap" data-a="compare" data-rid="${r.id}">${sq(routineGroup(r.name))}<div class="grow"><div style="font-weight:600">${esc(r.name)}</div>
@@ -1518,6 +1579,7 @@ const REGIONS = [['saved', 'Saved', 'star', '#a78bfa', null], ['', 'All', 'lift'
   ['core', 'Core', 'lift', '#fbbf24', ['abdominals']]];
 let libR = '';
 const isFav = id => (S.fav || []).includes(id);
+const libEnter = () => { const g = $('#libres'); if (!g) return; g.classList.add('enter'); clearTimeout(libEnter.t); libEnter.t = setTimeout(() => g.classList.remove('enter'), 450); };
 function exCard(x){
   return `<div class="excard tap" data-a="demo" data-id="${esc(x.id)}">
     <div class="ph">${x.images[0] ? `<img loading="lazy" src="${IMG + x.images[0]}" alt="">` : `<span style="color:${GROUPS[MUSCLE_GROUP[x.primary[0]] || 'other'][0]}">${ICON.lift}</span>`}
@@ -1618,7 +1680,7 @@ function checkStale(){
 }
 function openModal(m){ clearTimeout(closeModal.t); $('#modal').classList.remove('out'); modal = m; drawModal(); $('#modal').hidden = false; }
 function closeModal(){ modal = null; clearInterval(flipIv); const el = $('#modal'); el.classList.add('out'); clearTimeout(closeModal.t);
-  closeModal.t = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 180); render(); }
+  closeModal.t = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 280); render(); }
 function drawModal(){
   clearInterval(flipIv);
   const head = (t, extra = '') => `<div class="sheet-head"><h2 class="grow" style="margin:0">${t}</h2>${extra}<button class="btn-icon btn-ghost" data-a="close" aria-label="Close">✕</button></div>`;
@@ -1848,11 +1910,13 @@ function aiText(){
   L.push('## Summary', `- Lifting workouts logged: ${lifts.length}${lifts.length ? ` (${lifts[0].date} to ${lifts[lifts.length - 1].date})` : ''}`, `- Soccer practices logged: ${soc.length}`,
     `- Weekly schedule: ${S.week.map((x, i) => `${DAYS[i]} ${x === 'soccer' ? 'soccer practice' : x ? (S.routines.find(r => r.id === x) || {name:'?'}).name : 'rest'}`).join(', ')}`,
     `- Default rest between sets: ${fmtRest(S.rest)}`);
-  if (S.bw.length) L.push(`- Body weight log: ${S.bw.map(b => `${b.date} ${w(b.kg)}`).join('; ')}`);
+  if (S.bw.length) L.push(`- Body weight: ${S.bw.length} weigh-in${S.bw.length === 1 ? '' : 's'}, latest ${w(S.bw[S.bw.length - 1].kg)} on ${S.bw[S.bw.length - 1].date} (full log below)`);
+  if ((S.fav || []).length) L.push(`- Saved exercises: ${S.fav.map(id => (LIBMAP[id] || {name:id}).name).join(', ')}`);
+  L.push(`- Daily targets: water ${S.waterGoal} oz (${S.bottle} oz bottle), creatine ${S.creaGoal} g, caffeine under ${S.cafLimit} mg`);
   L.push('', '## Current program');
   for (const r of S.routines){
     const days = S.week.map((x, i) => x === r.id ? DAYS_FULL[i] : '').filter(Boolean).join(', ') || 'not scheduled';
-    L.push(`### ${r.name} (${days})`);
+    L.push(`### ${r.name} (${days})${r.note ? ` — ${r.note}` : ''}`);
     for (const it of r.items){ const tg = target(it), x = exInfo(it);
       L.push(`- ${nm(it)}${x.name && x.name !== nm(it) ? ` [${x.name}]` : ''}: ${it.sets} sets × ${range(it)} reps, start weight ${w(it.w ?? null)}, next session target ${tg.w == null ? 'bodyweight' : w(tg.w)} × ${tg.reps}${tg.bump ? ' (going up)' : ''}${x.primary && x.primary.length ? `; muscles: ${x.primary.join(', ')}` : ''}${it.note ? `; note: ${it.note}` : ''}${S.notes[it.exId] ? `; my setup note: ${S.notes[it.exId]}` : ''}`); }
   }
@@ -1865,6 +1929,8 @@ function aiText(){
       L.push(`| ${nm(h[h.length - 1].it)} | ${h.length} | ${f(h[0])} | ${f(h[h.length - 1])} | ${f(best)} | ${be ? fmtW(be) + ' ' + U() : '–'} | ${prn} |`); }
   }
   const ins = insights();
+  if (S.bw.length){ const wk = {}; S.bw.forEach(b => { const k = iso(monday(new Date(b.date + 'T12:00'))); (wk[k] = wk[k] || []).push(disp(b.kg)); });
+    L.push('', '## Body weight (every weigh-in)', ...S.bw.map(b => `- ${b.date}: ${w(b.kg)}`), '', '### Weekly averages', ...Object.keys(wk).sort().map(k => `- Week of ${k}: ${r1(wk[k].reduce((a, x) => a + x, 0) / wk[k].length)} ${U()} (${wk[k].length} weigh-in${wk[k].length === 1 ? '' : 's'})`)); }
   const days = Object.keys(S.intake || {}).sort().filter(d => tot(S.intake[d].w) || tot(S.intake[d].c) || tot(S.intake[d].f));
   if (days.length) L.push('', `## Water, creatine and caffeine (goals: ${S.waterGoal} oz water, ${S.creaGoal} g creatine; caffeine limit ${S.cafLimit} mg a day)`, ...days.map(d => `- ${d}: water ${r1(tot(S.intake[d].w))} oz, creatine ${r1(tot(S.intake[d].c))} g, caffeine ${Math.round(tot(S.intake[d].f))} mg${cafLast(d) ? ` (last at ${clock(cafLast(d))})` : ''}`));
   if (ins.length) L.push('', '## What the app currently suggests', ...ins.map(x => `- ${x.h}: ${x.t}`));
@@ -2040,7 +2106,7 @@ const A = {
   flip: () => { if (flipIv){ clearInterval(flipIv); flipIv = null; } else drawModal(); },
   summary: d => openModal({t:'summary', id:d.id, back: modal && modal.t === 'day' ? modal : null}),
   pSeg: d => { if (pSeg === d.s) return; swap(() => { pSeg = d.s; render(); scrollTo(0, 0); }); },
-  libR: d => { libR = d.r; render(); },
+  libR: d => { libR = d.r; render(); libEnter(); },
   fav: (d, t) => { const f = S.fav || (S.fav = []), i = f.indexOf(d.id); if (i < 0) f.push(d.id); else f.splice(i, 1); save(); buzz();
     if (libR === 'saved'){ renderLibList(); return; }
     const on = i < 0; t.classList.toggle('on', on); t.textContent = on ? '★' : '☆'; t.setAttribute('aria-pressed', on);
@@ -2078,6 +2144,11 @@ const A = {
   shiftDay: d => { // swipe on Today: next/previous day, rolling into the next/previous week
     let day = (selDay ?? dow(new Date())) + +d.n, wk = selWk; if (day > 6){ day = 0; wk++; } if (day < 0){ day = 6; wk--; } if (wk < -12 || wk > 8) return;
     navDir(+d.n > 0 ? 'fwd' : 'back'); swap(() => { selWk = wk; selDay = wk === 0 && day === dow(new Date()) ? null : day; render(); }); buzz(); },
+  bwRange: d => { bwRange = d.v; bwSel = null; render(); },
+  bwGran: d => { bwGran = d.v; render(); },
+  bwPt: d => { bwSel = d.d; render(); },
+  bwDel: d => { const i = S.bw.findIndex(b => b.date === d.d); if (i < 0) return; const [gone] = S.bw.splice(i, 1); save(); render();
+    toast(`Deleted ${niceDate(gone.date)}`, () => { S.bw.push(gone); S.bw.sort((a, b) => a.date < b.date ? -1 : 1); save(); render(); }); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
@@ -2157,7 +2228,7 @@ const CH = {
   rest: t => { S.rest = +t.value; save(); if (S.active && tab === 'today') render(); toast(`Rest set to ${fmtRest(S.rest)}`); },
   wset: t => { const v = num(t.value), w = S.wset || (S.wset = {}); if (v == null) delete w[t.dataset.id]; else w[t.dataset.id] = {kg:fromDisp(v), t:Date.now()}; save(); drawModal(); },
   cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
-  libm: t => { libM = t.value; renderLibList(); }, libe: t => { libE = t.value; renderLibList(); },
+  libm: t => { libM = t.value; renderLibList(); }, libe: t => { libE = t.value; renderLibList(); libEnter(); },
   pickm: t => { libM = t.value; renderPickList(); }, picke: t => { libE = t.value; renderPickList(); },
 };
 document.addEventListener('click', e => {
