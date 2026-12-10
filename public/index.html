@@ -548,6 +548,7 @@ const ICON = {
   ball:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8.2l3.4 2.5-1.3 3.9H9.9l-1.3-3.9z" fill="currentColor"/></svg>',
   star:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.2 5.6.7-4.1 3.9 1 5.6-5-2.7-5 2.7 1-5.6-4.1-3.9 5.6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   drop:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  scale:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9.5a5 5 0 0 1 8 0l-2.6 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   pill:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8.5" width="17" height="7" rx="3.5" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-35 12 12)"/><path d="M9.6 8.6l4.8 6.8" stroke="currentColor" stroke-width="2"/></svg>'};
 const GROUPS = {push:['#a78bfa','lift'], pull:['#60a5fa','lift'], arms:['#f472b6','lift'], legs:['#34d399','lift'], core:['#fbbf24','lift'], soccer:['#fbbf24','ball'], other:['#8e8e96','lift']};
 const MUSCLE_GROUP = {chest:'push', shoulders:'push', triceps:'push', lats:'pull', 'middle back':'pull', traps:'pull', 'lower back':'pull', biceps:'arms', forearms:'arms',
@@ -1162,6 +1163,7 @@ function estMins(r){
 }
 function sessTotals(x){ let sets = 0, vol = 0; for (const it of x.items) for (const st of it.sets.filter(work)){ sets++; vol += disp(st.w || 0) * st.r; }
   return {sets, vol:Math.round(vol), mins:realMins(x), rpe:x.rpe || null}; }
+const hm = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const realMins = x => { const m = x.end ? Math.round((x.end - x.start) / 60000) : null; return m && m <= 180 ? m : null; }; // over 3 h = Finish tapped late
 function compareHTML(a, b){ // a = older, b = newer
   const ta = sessTotals(a), tb = sessTotals(b), d = (x, y, suf = '') => x == null || y == null || x === y ? '' : `<span class="${y > x ? 'up' : 'down'}"> ${y > x ? '▲' : '▼'}${Math.abs(y - x).toLocaleString()}${suf}</span>`;
@@ -1218,7 +1220,12 @@ function intakeCard(){
       <div class="ibtns">${(t[k] || []).length ? `<button class="btn-icon btn-sm" data-a="inUndo" data-k="${k}" aria-label="Undo last ${label.toLowerCase()}">↺</button>` : ''}${more}${main}</div></div></div></div>`;
   return `<div class="card intake">${row('w', 'drop', '#60a5fa', 'Water', w, S.waterGoal, 'oz', ws,
       `<button class="btn-sm ibig" data-a="inAdd" data-k="w" data-v="${S.bottle}">+${S.bottle} oz</button>`, `<button class="btn-icon btn-sm" data-a="inMore" aria-label="Add a different amount">+</button>`)}
-    ${row('c', 'pill', '#34d399', 'Creatine', c, S.creaGoal, 'g', cs, `<button class="btn-sm ibig" data-a="inAdd" data-k="c" data-v="${S.creaGoal}">+${S.creaGoal} g</button>`, '')}</div>`;
+    ${row('c', 'pill', '#34d399', 'Creatine', c, S.creaGoal, 'g', cs, `<button class="btn-sm ibig" data-a="inAdd" data-k="c" data-v="${S.creaGoal}">+${S.creaGoal} g</button>`, '')}
+    ${(() => { const lb = S.bw[S.bw.length - 1], today = lb && lb.date === iso(new Date()), due = !lb || (Date.now() - new Date(lb.date + 'T12:00')) / 864e5 >= 7;
+      return `<div class="irow"><span class="sq" style="--c:#c084fc">${ICON.scale}</span><div class="grow"><div class="row between"><b>Body weight</b>
+        <span class="small ${due ? 'down' : 'muted'}">${lb ? `${fmtW(lb.kg)} ${U()} · ${today ? 'today' : esc(niceDate(lb.date))}` : 'not logged yet'}${due ? ' · weigh-in due' : ''}</span></div>
+        <div class="row" style="margin-top:6px;gap:6px"><input id="bwQuick" inputmode="decimal" placeholder="Today's weight (${U()})" style="min-height:40px"><button class="btn-sm ibig" data-a="logBw" data-src="#bwQuick">Log</button></div>
+        <div class="small muted" style="margin-top:4px">Same time each morning, 2 to 3 times a week, makes the trend reliable.</div></div></div>`; })()}</div>`;
 }
 function weightsCard(){ // each planned lift: first logged weight -> next session's target
   const seen = new Set(), rows = [];
@@ -1473,6 +1480,12 @@ function confetti(){ // short burst for a PR workout; removes itself
   box.innerHTML = Array.from({length:28}, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#60a5fa'][i % 5]};animation-delay:${(i % 7) * 40}ms;--x:${((i * 53) % 120) - 60}px;--r:${(i * 97) % 360}deg"></i>`).join('');
   document.body.appendChild(box); setTimeout(() => box.remove(), 1600);
 }
+// A workout left open for over an hour since the last ticked set: ask instead of letting the clock run.
+const lastActive = a => Math.max(a.start, ...a.items.flatMap(it => it.sets.map(st => st.t || 0)));
+function checkStale(){
+  if (!S.active || modal || Date.now() - lastActive(S.active) < 36e5) return;
+  openModal({t:'stale'});
+}
 function openModal(m){ clearTimeout(closeModal.t); $('#modal').classList.remove('out'); modal = m; drawModal(); $('#modal').hidden = false; }
 function closeModal(){ modal = null; clearInterval(flipIv); const el = $('#modal'); el.classList.add('out'); clearTimeout(closeModal.t);
   closeModal.t = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 180); render(); }
@@ -1573,6 +1586,14 @@ function drawModal(){
       <div class="row" style="margin-top:8px"><input id="inC" inputmode="decimal" placeholder="Other amount (g)"><button class="btn-sm" style="min-height:48px" data-a="inCustom" data-k="c">Add</button></div>
       <p class="note" style="margin-top:12px">Goals and bottle size are in Settings.</p>`;
   }
+  if (modal.t === 'stale'){
+    const a = S.active, last = lastActive(a), done = a.items.reduce((n, it) => n + it.sets.filter(st => st.done).length, 0), at = x => new Date(x).toLocaleString(undefined, {weekday:'short', hour:'numeric', minute:'2-digit'});
+    const guess = last > a.start ? last + 3 * 6e4 : a.start + estMins(S.routines.find(r => r.id === a.routineId) || {items:a.items.map(it => ({sets:it.sets.length}))}).m * 6e4;
+    h = head('Still working out?') + `<p>Your <b>${esc(a.name)}</b> workout started ${at(a.start)}${last > a.start ? ` and your last set was logged ${at(last)}` : ''}. ${done} set${done === 1 ? '' : 's'} checked off.</p>
+      <button class="btn-primary nostep" style="margin-top:14px" data-a="finish" data-end="${guess}">Finish it at ${at(guess)}</button>
+      <button class="full" style="margin-top:8px" data-a="close">I'm still going</button>
+      <button class="full btn-danger" style="margin-top:8px" data-a="discard">Discard it</button>`;
+  }
   if (modal.t === 'preview'){
     const r = S.routines.find(x => x.id === modal.r); if (!r){ closeModal(); return; }
     const totalSets = r.items.reduce((n, it) => n + it.sets, 0);
@@ -1620,7 +1641,9 @@ function drawModal(){
     const mins = realMins(s);
     const ups = s.items.filter(it => (cmp(it, lastFor(it.exId, s.start)) || {}).dir > 0).length;
     h = head(modal.fresh ? 'Workout done' : esc(s.name)) + `<p class="muted">${modal.fresh ? esc(s.name) + ' · ' : ''}${esc(niceDate(s.date))}${esc(planNote(s))}${mins ? ` · ${mins} min` : ''}</p>
-      ${modal.edit ? `<label class="f">Date you did it</label><input type="date" data-in="sDate" data-id="${s.id}" value="${s.date}" max="${iso(new Date())}">` : ''}
+      ${modal.edit ? `<label class="f">Date you did it</label><input type="date" data-in="sDate" data-id="${s.id}" value="${s.date}" max="${iso(new Date())}">
+        <div class="row" style="gap:8px"><div class="grow"><label class="f">Started</label><input type="time" data-ch="sTime" data-f="start" data-id="${s.id}" value="${hm(s.start)}"></div>
+        <div class="grow"><label class="f">Finished</label><input type="time" data-ch="sTime" data-f="end" data-id="${s.id}" value="${s.end ? hm(s.end) : ''}"></div></div>` : ''}
       <div class="stats"><div class="stat"><span>Volume (${U()})</span><b data-count="${Math.round(vol)}" data-fmt="k">${Math.round(vol).toLocaleString()}</b></div>
         <div class="stat"><span>Sets</span><b data-count="${sets}">${sets}</b></div><div class="stat ${prs.length ? 'hot' : ''}"><span>PRs</span><b data-count="${prs.length}">${prs.length}</b></div></div>
       ${modal.fresh ? `<p>${ups ? `${ups} of ${s.items.length} lifts went up vs last time.` : s.items.every(it => !lastFor(it.exId, s.start)) ? 'First log for these lifts. Next time you will see what went up.' : 'Nothing went up this time. One flat day is not a plateau.'}</p>` : ''}
@@ -1800,7 +1823,7 @@ const A = {
     if (s.w == null) s.w = ph.w ?? 0;
     if (s.r == null) s.r = ph.r;
     if (!s.r){ s.w = s.w || null; toast('Enter reps first'); return; }
-    s.done = true; buzz(); save(); justDone = `${d.i}.${d.j}`; render(); justDone = ''; startRest(s.wu ? 60 : restFor(it));
+    s.done = true; s.t = Date.now(); buzz(); save(); justDone = `${d.i}.${d.j}`; render(); justDone = ''; startRest(s.wu ? 60 : restFor(it));
   },
   wu: d => { const s = S.active.items[d.i].sets[d.j]; s.wu = !s.wu; save(); render(); },
   editNote: d => {
@@ -1849,7 +1872,7 @@ const A = {
   allSets: d => {
     const it = S.active.items[d.i], prev = lastItem(it); let n = 0;
     it.sets.forEach((st, j) => { if (st.done) return; const ph = placeholder(it, j, prev);
-      if (st.w == null) st.w = ph.w ?? 0; if (st.r == null) st.r = ph.r; if (!st.r){ st.w = st.w || null; return; } st.done = true; n++; });
+      if (st.w == null) st.w = ph.w ?? 0; if (st.r == null) st.r = ph.r; if (!st.r){ st.w = st.w || null; return; } st.done = true; st.t = Date.now(); n++; });
     if (!n){ toast('Enter reps for the first set'); return; }
     buzz(); save(); render(); startRest(restFor(it));
   },
@@ -1862,7 +1885,7 @@ const A = {
     it.sets.unshift(...scheme.map(([pc, r]) => ({w:rnd(W * pc), r, done:false, wu:true})));
     save(); closeModal(); toast(`Added ${scheme.length} warm-up set${scheme.length > 1 ? 's' : ''}`, () => { it.sets.splice(0, scheme.length); save(); render(); });
   },
-  logBw: () => { const v = num($('#bwIn').value); if (!v){ toast('Enter your weight'); return; }
+  logBw: d => { const v = num($((d && d.src) || '#bwIn').value); if (!v){ toast('Enter your weight'); return; }
     const date = iso(new Date()); S.bw = S.bw.filter(b => b.date !== date); S.bw.push({date, kg:fromDisp(v)}); S.bw.sort((a, b) => a.date < b.date ? -1 : 1); save(); render(); toast('Weight logged'); },
   addSet: d => { const it = S.active.items[d.i]; it.sets.push({w:null, r:null, done:false}); save(); render(); },
   delSet: d => { const it = S.active.items[d.i]; if (it.sets.length < 2) return; const st = it.sets.pop(); save(); render();
@@ -1871,12 +1894,12 @@ const A = {
   exMove: d => { const a = S.active.items, i = modal.i, j = i + +d.d; if (j >= 0 && j < a.length){ [a[i], a[j]] = [a[j], a[i]]; save(); } closeModal(); },
   exRemove: () => { const i = modal.i, [it] = S.active.items.splice(i, 1); save(); closeModal();
     toast(`Removed ${nm(it)}`, () => { if (S.active){ S.active.items.splice(i, 0, it); save(); render(); } }); },
-  finish: () => {
+  finish: d => {
     const a = S.active;
     const items = a.items.map(it => ({...it, sets:it.sets.filter(s => s.done)})).filter(it => it.sets.length);
     if (!items.length){ if (confirm('No sets checked off. Discard this workout?')){ S.active = null; save(); render(); } return; }
     if (a.items.some(it => it.sets.some(s => !s.done)) && !confirm('Some sets are not checked off. They won\'t be saved. Finish anyway?')) return;
-    a.items = items; a.end = Date.now(); S.sessions.push(a); S.active = null; save();
+    a.items = items; a.end = d && d.end ? Math.max(a.start + 6e4, Math.min(+d.end, Date.now())) : Date.now(); S.sessions.push(a); S.active = null; save();
     $('#rest').hidden = true; clearInterval(rest.iv); render(); openModal({t:'summary', id:a.id, fresh:true});
     if (a.items.some(it => prsFor(it, a).length)) confetti();
   },
@@ -1990,6 +2013,11 @@ const IN = {
 const CH = {
   day: t => { S.week[t.dataset.i] = t.value || null; save(); render(); },
   inGoal: t => { const v = num(t.value); if (!(v > 0)){ t.value = S[t.dataset.k]; return; } S[t.dataset.k] = v; save(); toast('Saved'); },
+  sTime: t => { const x = S.sessions.find(z => z.id === t.dataset.id); if (!x || !t.value) return;
+    const at = new Date(x.date + 'T' + t.value).getTime(), len = x.end ? x.end - x.start : null;
+    if (t.dataset.f === 'start'){ x.start = at; if (len != null) x.end = at + len; } // moving the start keeps the length
+    else x.end = at < x.start ? at + 864e5 : at; // finished after midnight
+    S.sessions.sort((a, b) => a.start - b.start); save(); drawModal(); toast(realMins(x) ? `${realMins(x)} min` : 'Saved'); },
   rest: t => { S.rest = +t.value; save(); if (S.active && tab === 'today') render(); toast(`Rest set to ${fmtRest(S.rest)}`); },
   wset: t => { const v = num(t.value), w = S.wset || (S.wset = {}); if (v == null) delete w[t.dataset.id]; else w[t.dataset.id] = {kg:fromDisp(v), t:Date.now()}; save(); drawModal(); },
   cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
@@ -2024,7 +2052,7 @@ $('#restoreFile').addEventListener('change', async e => {
   if (LIB.length && (S.prog || 0) < 11) pastV11();
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  sync(); docBackup();
+  sync(); docBackup(); checkStale();
 })();
 addEventListener('online', () => sync());
 // Home Screen apps stay open in the background on iPhone, so check for a newer version whenever you come back and reload into it.
@@ -2037,7 +2065,7 @@ document.addEventListener('visibilitychange', async () => {
   const h = await freshPage();
   if (h != null && h !== bootHash && !(document.activeElement && document.activeElement.matches('input,textarea'))){ store(); location.reload(); } // everything is already saved, so a reload loses nothing
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else docBackup(); }); // leaving the app sends anything new
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible'){ sync(); checkStale(); } else docBackup(); }); // leaving the app sends anything new
 </script>
 </body>
 </html>
