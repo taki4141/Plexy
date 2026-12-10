@@ -950,7 +950,6 @@ function cmp(it, prev){
 const arrow = c => !c ? '<span class="pill">First log</span>' :
   `<span class="arrow ${c.dir > 0 ? 'up' : c.dir < 0 ? 'down' : 'flat'}">${c.dir > 0 ? '▲' : c.dir < 0 ? '▼' : '–'} ${esc(c.txt)}</span>`;
 
-// The weight and reps to aim for next time, from the same double-progression rule as suggest().
 // A weight you set by hand for an exercise (Weights screen) wins everywhere until you log that exercise again.
 // History for an item; an `own` item only looks at sessions of its own routine.
 function scopedHist(it){ const h = history(it.exId); if (!it.own) return h;
@@ -962,15 +961,35 @@ function setW(it){ // a weight set for this exercise in this routine (it.wn), el
   for (const o of [typeof it === 'object' && it.wn, (S.wset || {})[id]]) if (o && !(last > o.t)) return o.kg;
   return null;
 }
+// What to lift next time, with the reason. Double progression plus: per-exercise steps, rep targets, earned big jumps,
+// two-step jumps when well past the range, a lighter restart after a break, and a deload when a lift has truly stalled.
+const stepOf = it => it.step || inc(); // in display units (lb or kg)
+const floorTo = (v, st) => Math.max(st, Math.floor(v / st + 1e-9) * st);
 function target(it){
   const range = it.min === it.max ? `${it.min}` : `${it.min}–${it.max}`, prev = lastItem(it), o = setW(it);
-  if (o != null) return {w: o, reps: range, bump: false, set: true};
+  if (o != null) return {w:o, reps:range, bump:false, set:true, kind:'set', why:`You set ${fmtW(o)} ${U()} on the Weights screen.`};
   const ds = prev ? prev.sets.filter(work) : [];
-  if (!ds.length) return {w: it.w ?? null, reps: range, bump: false};
-  const t = topSet(prev);
-  if (!t.w) return {w: null, reps: range, bump: false};
-  if (ds.every(s => s.r >= it.max) && (it.jump || inc() / disp(t.w) <= .15)) return {w: fromDisp(r1(disp(t.w) + inc())), reps: `${it.min}`, bump: true};
-  return {w: t.w, reps: range, bump: false};
+  if (!ds.length) return {w:it.w ?? null, reps:range, bump:false, kind:'new', why:it.w != null ? `Start at ${fmtW(it.w)} ${U()}. The app takes it from there.` : 'First time: pick a weight you can do with good form.'};
+  const t = topSet(prev), max = it.max, min = it.min;
+  const h = scopedHist(it).filter(z => !z.s.pre), lastS = h.length ? h[h.length - 1] : null, gap = lastS ? (Date.now() - lastS.s.start) / 864e5 : 0;
+  if (!t.w){ // bodyweight
+    if (ds.every(s => s.r >= max)) return {w:null, reps:`${max}+`, bump:false, kind:'bw', why:`Every set hit ${max}. Keep adding reps, or add weight or a harder version.`};
+    return {w:null, reps:`${Math.min(max, Math.min(...ds.map(s => s.r)) + 1)}+`, bump:false, kind:'hold', why:'Beat last time by one rep on each set.'};
+  }
+  const W = disp(t.w), st = stepOf(it), lighter = v => ({w:fromDisp(floorTo(v, st)), reps:range, bump:false});
+  if (gap >= 14) return {...lighter(W * .9), kind:'break', why:`It's been ${Math.round(gap)} days. Start about 10% lighter and build back up.`};
+  const prevTop = h.length > 1 ? h[h.length - 2].top.w : null, p = plateau(it.exId);
+  if (p && (prevTop == null || t.w >= prevTop - 1e-6)) return {...lighter(W * .9), kind:'deload', why:`${nm(it)} ${p}. One lighter session (about 10% less), then build back up.`};
+  const atTop = ds.filter(s => Math.abs((s.w || 0) - t.w) < 1e-6);
+  if (ds.every(s => s.r >= max)){
+    const two = ds.every(s => s.r >= max + 3) && (it.jump || 2 * st / W <= .15), next = r1(W + (two ? 2 : 1) * st), pct = Math.round((next - W) / W * 100);
+    // a step you set is your smallest real increment, so take it even when it's a big % jump
+    if (it.jump || it.step || pct <= 15) return {w:fromDisp(next), reps:`${min}`, bump:true, kind:'bump', why:two ? `Every set beat ${max} by 3+ reps, so up two steps to ${next} ${U()}. Aim for ${min}.` : `Every set hit ${max}. Up to ${next} ${U()}, aim for ${min}, then build the reps back up.`};
+    if (ds.every(s => s.r >= max + 2)) return {w:fromDisp(next), reps:`${Math.max(1, min - 2)}+`, bump:true, kind:'bump', why:`You earned the big jump (${max + 2}+ on every set). ${next} ${U()} is +${pct}%, so take what you can get with good form.`};
+    return {w:t.w, reps:`${max + 2}`, bump:false, kind:'reps', why:`Next step is +${pct}%, a big jump. Push every set to ${max + 2} reps first${st >= 5 ? `, or set a ${st / 2} ${U()} step if your gym has in-between weights` : ''}.`};
+  }
+  const low = Math.min(...atTop.map(s => s.r)), aim = Math.min(max, low + 1);
+  return {w:t.w, reps:aim < max ? `${aim}–${max}` : `${max}`, bump:false, kind:'hold', why:`Same weight. Aim for ${aim}+ reps on every set (last: ${atTop.map(s => s.r).join(', ')}).`};
 }
 const upBy = (a, b) => b != null && a != null && disp(b) - disp(a) >= .5; // b is at least half a unit heavier than a
 const targetTxt = it => { const tg = target(it);
@@ -1069,13 +1088,15 @@ function insights(){
   if (stalls.length) warn.push({k:'warn', tag:'Stalled', h:stalls.length === 1 ? `${stalls[0].n} has stalled` : `${stalls.length} lifts have stalled`,
     t:`${stalls.map(x => `${x.n} ${x.p}`).join('; ')}. Try one lighter week (about 10% less), then build back up. One bad day is not a plateau.`});
   // next steps
-  const ups = [], held = [];
+  const ups = [], held = [], light = [];
   for (const it of prog){ const last = lastItem(it), tg = target(it); if (!last || tg.w == null || tg.set) continue; const t = topSet(last); if (!t) continue;
     const ds = last.sets.filter(work);
     if (tg.bump) ups.push(`${nm(it)} ${fw(t.w)} → ${fw(tg.w)}`);
-    else if (t.w && ds.length && ds.every(st => st.r >= it.max)) held.push(`${nm(it)} (${fw(t.w)})`); }
+    else if (tg.kind === 'reps') held.push(`${nm(it)} (${fw(t.w)}, aim ${tg.reps})`);
+    else if (tg.kind === 'break' || tg.kind === 'deload') light.push(`${nm(it)} ${fw(t.w)} → ${fw(tg.w)}`); }
+  if (light.length) next.push({k:'info', tag:'Next step', h:'Lighter next time', t:`${light.join(', ')}: after a break or a stall, about 10% lighter for one session, then build back up.`});
   if (ups.length) next.push({k:'info', tag:'Next step', h:`Going up next time: ${ups.length} lift${ups.length === 1 ? '' : 's'}`, t:`${ups.join(', ')}. You hit the top of the rep range on every set, so the heavier weight is already loaded.`});
-  if (held.length) next.push({k:'info', tag:'Next step', h:'Maxed out on reps', t:`${held.join(', ')}: every set hit the top of the range, but the next 5 ${U()} is a big jump. Add 1 to 2 more reps first, use in-between dumbbells, or raise it on the Weights screen when you're ready.`});
+  if (held.length) next.push({k:'info', tag:'Next step', h:'Maxed out on reps', t:`${held.join(', ')}: every set hit the top of the range, but the next step is a big jump. Get 2 more reps on every set and it moves up on its own, or set a smaller step for it in the routine editor (2.5 ${U()} if your gym has in-between dumbbells), or raise it on the Weights screen when you're ready.`});
   // wins
   const prs = [...new Set(lifts.filter(x => x.date >= day(-7)).flatMap(x => x.items.filter(it => it.sets.some(work) && prsFor(it, x).length).map(nm)))];
   if (prs.length) good.push({k:'good', tag:'PRs', h:`${prs.length} PR${prs.length === 1 ? '' : 's'} in the last 7 days`, t:`${prs.join(', ')}.`});
@@ -1451,7 +1472,9 @@ function placeholder(it, j, prev){
   if (p && p.done && !p.wu) return {w:p.w, r:p.r}; // copy the set before, unless it was a warm-up
   const ps = prev && (prev.sets[j] || prev.sets[prev.sets.length - 1]), tg = prev && target(it), o = setW(it);
   if (o != null) return {w:o, r:ps ? ps.r : null}; // the weight you set on the Weights screen
-  if (tg && tg.bump) return {w:tg.w, r:it.min}; // hit the top of the range last time: weight goes up automatically
+  if (tg && tg.bump) return {w:tg.w, r:parseInt(tg.reps) || it.min}; // weight goes up automatically
+  if (tg && (tg.kind === 'deload' || tg.kind === 'break')) return {w:tg.w, r:ps ? ps.r : it.min};
+  if (tg && ps && (tg.kind === 'hold' || tg.kind === 'reps')) return {w:ps.w, r:ps.r == null ? null : Math.min(tg.kind === 'reps' ? it.max + 2 : it.max, Math.max(ps.r, ps.r + 1))}; // one more rep than last time
   return ps ? {w:ps.w, r:ps.r} : {w:it.w0 ?? null, r:null};
 }
 function vWorkout(){
@@ -1463,7 +1486,7 @@ function vWorkout(){
       ${a.items.length > 1 ? '<button class="btn-sm" data-a="order">⇅ Reorder</button>' : ''}</div>
     <p class="small muted" style="margin:0 0 2px">Grey = last time. Tap ✓ to log a set, the set number to mark a warm-up.</p>`;
   a.items.forEach((it, i) => {
-    const prev = lastItem(it), sug = prev && suggest(prev, it.min, it.max, it.jump);
+    const prev = lastItem(it), sug = prev && target(it).why;
     const notes = [it.note, S.notes[it.exId]].filter(Boolean);
     h += `<div class="card ex-card"><div class="ex-head"><span class="ex-num">${i + 1}</span><div class="grow"><div class="ex-name" data-a="demo" data-id="${esc(it.exId)}" data-name="${esc(nm(it))}">${esc(nm(it))}</div>
       <div class="muted small">Target ${it.sets.length} × ${it.min === it.max ? it.min : `${it.min}–${it.max}`} · rest ${fmtRest(restFor(it))}</div></div>
@@ -1723,7 +1746,8 @@ function drawModal(){
         <div class="grow"><label class="f" style="margin-top:0">Rep min</label><input data-in="rf" data-f="min" data-k="${k}" inputmode="numeric" value="${it.min}"></div>
         <div class="grow"><label class="f" style="margin-top:0">Rep max</label><input data-in="rf" data-f="max" data-k="${k}" inputmode="numeric" value="${it.max}"></div></div>
         <div class="row" style="margin-top:8px"><div class="grow"><label class="f" style="margin-top:0">Start ${U()}</label><input data-in="rw" data-k="${k}" inputmode="decimal" placeholder="none" value="${it.w == null ? '' : disp(it.w)}"></div>
-        <div class="grow"><label class="f" style="margin-top:0">Rest (sec)</label><input data-in="rrest" data-k="${k}" inputmode="numeric" placeholder="auto ${restFor(it)}" value="${it.rest || ''}"></div></div>
+        <div class="grow"><label class="f" style="margin-top:0">Rest (sec)</label><input data-in="rrest" data-k="${k}" inputmode="numeric" placeholder="auto ${restFor(it)}" value="${it.rest || ''}"></div>
+        <div class="grow"><label class="f" style="margin-top:0">Step (${U()})</label><input data-ch="rstep" data-k="${k}" inputmode="decimal" placeholder="${inc()}" value="${it.step || ''}"></div></div>
         <label class="f">Note</label><input data-in="rnote" data-k="${k}" placeholder="e.g. seat 4, pin 25" value="${esc(it.note || '')}"></div>
         ${k < r.items.length - 1 ? `<button class="addhere" data-a="pick" data-for="routine" data-at="${k + 1}">+ Add exercise here</button>` : ''}`).join('') || '<p class="muted">No exercises yet.</p>'}
       <button class="full" data-a="pick" data-for="routine">+ Add exercise</button>
@@ -2013,7 +2037,7 @@ const A = {
     if (!r || S.week[p] !== r.id) p = r ? S.week.indexOf(r.id) : -1;
     S.active = {id:uid(), routineId:r ? r.id : null, planDay:p >= 0 ? p : null, name:r ? r.name : 'Workout', date:iso(new Date()), start:Date.now(), end:null,
       items:(r ? r.items : []).map(it => ({exId:it.exId, name:nm(it), alias:it.alias || null, primary:exInfo(it).primary, min:it.min, max:it.max,
-        note:it.note || '', w0:it.w ?? null, rest:it.rest || null, jump:!!it.jump, wn:it.wn || null, own:!!it.own,
+        note:it.note || '', w0:it.w ?? null, rest:it.rest || null, jump:!!it.jump, wn:it.wn || null, own:!!it.own, step:it.step || null,
         sets:Array.from({length:Math.max(1, it.sets)}, () => ({w:null, r:null, done:false}))}))};
     save(); tab = 'today'; if (modal) closeModal(); else render(); scrollTo(0, 0);
   },
@@ -2122,7 +2146,7 @@ const A = {
   preview: d => openModal({t:'preview', r:d.r, p:d.p}),
   weights: () => openModal({t:'weights'}),
   wstep: d => { const it = S.routines.flatMap(r => r.items).find(x => x.exId === d.id), cur = target(it).w;
-    (S.wset || (S.wset = {}))[d.id] = {kg: fromDisp(Math.max(0, r1((cur == null ? 0 : disp(cur)) + inc() * +d.d))), t: Date.now()}; save(); drawModal(); buzz(); },
+    (S.wset || (S.wset = {}))[d.id] = {kg: fromDisp(Math.max(0, r1((cur == null ? 0 : disp(cur)) + stepOf(it) * +d.d))), t: Date.now()}; save(); drawModal(); buzz(); },
   order: d => { const live = !d.r && S.active, items = live ? S.active.items : (S.routines.find(x => x.id === d.r) || {}).items; if (!items) return;
     openModal({t:'order', r:live ? null : d.r, p:d.p, ord:items.map((_, i) => i), back: modal && modal.t === 'preview' ? modal : null}); },
   oMove: d => { const o = modal.ord, i = +d.k, j = i + +d.d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; drawModal(); buzz(); },
@@ -2229,6 +2253,8 @@ const CH = {
     if (t.dataset.f === 'start'){ x.start = at; if (len != null) x.end = at + len; } // moving the start keeps the length
     else x.end = at < x.start ? at + 864e5 : at; // finished after midnight
     S.sessions.sort((a, b) => a.start - b.start); save(); drawModal(); toast(realMins(x) ? `${realMins(x)} min` : 'Saved'); },
+  rstep: t => { const it = curRoutine().items[t.dataset.k], v = num(t.value), st = v > 0 ? v : null; // same step for this exercise on every day
+    S.routines.forEach(r => r.items.forEach(x => { if (x.exId === it.exId) x.step = st; })); save(); toast(st ? `${nm(it)} goes up ${st} ${U()} at a time` : `${nm(it)} goes up ${inc()} ${U()} at a time`); },
   rest: t => { S.rest = +t.value; save(); if (S.active && tab === 'today') render(); toast(`Rest set to ${fmtRest(S.rest)}`); },
   wset: t => { const v = num(t.value), w = S.wset || (S.wset = {}); if (v == null) delete w[t.dataset.id]; else w[t.dataset.id] = {kg:fromDisp(v), t:Date.now()}; save(); drawModal(); },
   cmpA: t => { modal.a = t.value; drawModal(); }, cmpB: t => { modal.b = t.value; drawModal(); },
