@@ -502,7 +502,7 @@ function mergeState(local, remote, preferRemote){
     notes: {...(old.notes || {}), ...(nw.notes || {})}, intake: {...(old.intake || {}), ...(nw.intake || {})}, deleted: [...dead], aiPass: local.aiPass || '',
     updated: Math.max(local.updated || 0, remote.updated || 0)});
 }
-function queueSync(){ if (AUTH){ clearTimeout(syncT); syncT = setTimeout(sync, 1500); } }
+function queueSync(){ if (AUTH){ clearTimeout(syncT); syncT = setTimeout(sync, 1500); } if (S.docUrl){ clearTimeout(queueSync.d); queueSync.d = setTimeout(() => docBackup(), 60000); } } // Drive backup at most a minute after you stop changing things
 async function sync(preferRemote){
   if (!AUTH || syncing) return; syncing = true;
   try {
@@ -1098,7 +1098,7 @@ function vToday(){
   const doneToday = S.sessions.filter(s => s.date === iso(now)), pm = selWk > 0 ? [] : planMatch(m0), doneD = pm[d];
   const ins = insights()[0];
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const needBackup = !AUTH && S.sessions.length && (!S.lastBackup || Date.now() - S.lastBackup > 7 * 864e5);
+  const needBackup = !S.docUrl && S.sessions.length && (!S.lastBackup || Date.now() - S.lastBackup > 7 * 864e5);
   let h = `<div class="row between"><div class="eyebrow">${DAYS_FULL[d]} &middot; ${dayDate.toLocaleDateString(undefined, {month:'long', day:'numeric'})}</div>${isToday ? '' : '<button class="btn-sm chip-btn" data-a="pickDay" data-i="">Back to today</button>'}</div>
     <h1>${r ? `${esc(r.name)} <em>day</em>` : soccer ? 'Soccer <em>day</em>' : 'Rest <em>day</em>'}</h1>
     <p class="lede">${!isToday ? (future ? (r ? 'Coming up. Preview it, or start it now and it counts for today.' : `Nothing to lift on ${DAYS_FULL[d]}.`) : dayDone.length ? 'What you did that day.' : r ? 'Not logged. Start it now and it counts for today.' : `${DAYS_FULL[d]} had no lifting planned.`) : r ? 'Beat last time, one set at a time.' : soccer ? 'Practice today. No lifting planned.' : 'No workout planned today. Rest is part of the plan.'}</p>${weekDots(d, selWk)}`;
@@ -1142,8 +1142,8 @@ function vToday(){
   if (isToday && S.aiNotes.tip && S.aiNotes.tip.date === iso(now)) h += `<div class="card insight ai-card"><span class="tag">Coach tip ✨</span><p>${fmtAnswer(S.aiNotes.tip.text)}</p><button class="btn-sm btn-ghost" style="margin-top:8px" data-a="tab" data-t="ask">Ask a follow-up</button></div>`;
   if (ins) h += `<div class="card insight ${ins.k}"><span class="tag">Insight</span><h3>${esc(ins.h)}</h3><p>${esc(ins.t)}</p></div>`;
   else if (!S.sessions.length) h += `<div class="card insight info"><span class="tag">Insight</span><h3>Insights show up after you log</h3><p class="muted">Log a workout and the app compares every lift against last time.</p></div>`;
-  if (needBackup) h += `<div class="card insight warn"><span class="tag">Backup</span><h3>Back up your lifts</h3><p class="small muted">${S.lastBackup ? 'Last backup was over a week ago.' : 'No backup yet.'} Your data lives only on this phone. Or make an account in Settings and it saves online automatically.</p>
-    <button class="btn-sm" data-a="backup">Download backup</button></div>`;
+  if (needBackup) h += `<div class="card insight warn"><span class="tag">Backup</span><h3>Back up your lifts</h3><p class="small muted">${S.lastBackup ? 'Last backup was over a week ago.' : 'No backup yet.'} ${AUTH ? 'Your account copy only lasts as long as the app does.' : 'Your data lives only on this phone.'} Save a copy to Google Drive, or turn on automatic Google Drive backup in Settings.</p>
+    <div class="row"><button class="btn-sm" data-a="backup">Save backup</button><button class="btn-sm btn-ghost" data-a="tab" data-t="settings">Set up Drive backup</button></div></div>`;
   if (libFailed) h += `<p class="note">Exercise library could not load (offline?). Demos come back once you're online.</p>`;
   return h;
 }
@@ -1440,6 +1440,18 @@ function vSettings(){
   ${aiOn() ? `<div class="row between" style="margin-top:10px"><span class="small"><span class="ready fresh" style="padding:4px 10px"><i></i>Connected</span></span><button class="btn-sm btn-danger" data-a="aiOff">Turn off</button></div>`
     : `<label class="f">Passcode</label><div class="row"><input id="aiPassIn" type="password" autocomplete="current-password" placeholder="Your AI passcode"><button class="btn-sm btn-lime" style="min-height:48px" data-a="aiSave">Connect</button></div>`}</div>
 ` : ''}
+  <h2>Google Drive backup</h2><div class="card">${S.docUrl ? `
+    <p class="small">On. After every change, a Google Doc <b>Plexy Fit history</b> and <b>plexy-fit-backup.json</b> are updated in your Google Drive.</p>
+    <p class="small muted" style="margin-top:6px">${docErr ? esc(docErr) : docSent() ? 'Last sent from this phone ' + new Date(docSent()).toLocaleString() : 'Not sent from this phone yet.'}</p>
+    <div class="row" style="margin-top:10px"><button class="btn-sm grow" data-a="docNow">Send now</button><button class="btn-sm btn-ghost" data-a="docOff">Turn off</button></div>` : `
+    <p class="small muted">Keep a copy in your own Google Drive that survives even if this app goes away: a readable Google Doc plus a backup file you can restore from. One-time setup, about 5 minutes:</p>
+    <ol class="steps small"><li><span>Tap <b>Copy setup script</b>.</span></li><li><span>On a computer, open <b>script.google.com</b>, click New project, delete what's there and paste.</span></li>
+      <li><span>Click <b>Deploy → New deployment</b>, pick type <b>Web app</b>. Keep "Execute as" on <b>Me</b>, set "Who has access" to <b>Anyone</b>, then Deploy.</span></li>
+      <li><span>Google asks you to allow access. If it says "Google hasn't verified this app", that's normal for your own script: tap <b>Advanced → Go to the project</b>, then Allow.</span></li>
+      <li><span>Copy the <b>Web app URL</b> (ends in /exec) and paste it below.</span></li></ol>
+    <button class="full" data-a="docCopy">Copy setup script</button>
+    <div class="row" style="margin-top:8px"><input id="docUrl" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="none" spellcheck="false"><button class="btn-sm btn-lime" style="min-height:48px" data-a="docSave">Save</button></div>
+    <p class="note" style="margin-top:6px">Anyone with that URL could overwrite the backup, so don't share it.</p>`}</div>
   <h2>Your data</h2><div class="card">
   <p class="small muted">${AUTH ? 'Saved on this device and in your account.' : 'Everything is stored on this device only.'} ${S.lastBackup ? 'Last backup: ' + new Date(S.lastBackup).toLocaleDateString() + '.' : 'No backup yet.'}</p>
   <button class="full" data-a="backup">Download backup (.json)</button>
@@ -1712,6 +1724,33 @@ function aiText(){
   }
   return L.join('\n') + '\n';
 }
+// Google Drive backup through your own Apps Script web app (no Google Cloud setup). The URL is the only key, so keep it private.
+const GS_CODE = `// Plexy Fit -> Google Drive backup. Paste into script.google.com, then Deploy > New deployment > Web app.
+// Keeps two files in your Drive up to date: a Google Doc "Plexy Fit history" (readable) and plexy-fit-backup.json (for Restore).
+function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var docs = DriveApp.getFilesByName('Plexy Fit history');
+  var doc = docs.hasNext() ? DocumentApp.openById(docs.next().getId()) : DocumentApp.create('Plexy Fit history');
+  doc.getBody().setText(data.text);
+  doc.saveAndClose();
+  var files = DriveApp.getFilesByName('plexy-fit-backup.json');
+  if (files.hasNext()) files.next().setContent(data.json);
+  else DriveApp.createFile('plexy-fit-backup.json', data.json, 'application/json');
+  return ContentService.createTextOutput('ok');
+}
+`;
+const DOC_KEY = 'plexyfit.doc'; // when this phone last sent a backup (device-only)
+const docSent = () => { try { return +(localStorage.getItem(DOC_KEY) || 0); } catch(e){ return 0; } };
+let docBusy = false, docErr = '';
+async function docBackup(force){
+  if (!S.docUrl || docBusy || !navigator.onLine) return;
+  if (!force && (S.updated || 0) <= docSent()) return; // nothing new since the last backup
+  docBusy = true; const body = JSON.stringify({text:aiText(), json:JSON.stringify({...S, aiPass:''})}), opt = {method:'POST', headers:{'content-type':'text/plain;charset=utf-8'}, body};
+  try { try { await fetch(S.docUrl, opt); } catch(e){ await fetch(S.docUrl, {...opt, mode:'no-cors'}); } // Apps Script answers via a redirect some browsers can't read; the save still happens
+    try { localStorage.setItem(DOC_KEY, String(Date.now())); } catch(e){} docErr = ''; }
+  catch(e){ docErr = 'No connection. It will try again next time.'; }
+  docBusy = false; if (tab === 'settings' && !modal) render();
+}
 function download(name, text, type){
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -1913,7 +1952,17 @@ const A = {
   acUp: () => signIn(true),
   syncNow: async () => { await sync(); toast(syncErr || 'Synced'); },
   acOut: async () => { if (!confirm('Sign out? Your data stays on this phone and in your account.')) return; try { await acct('account/logout'); } catch(e){} AUTH = null; storeAuth(); render(); },
-  backup: () => { download(`plexy-fitness-backup-${iso(new Date())}.json`, JSON.stringify({...S, aiPass:''}), 'application/json'); S.lastBackup = Date.now(); save(); render(); },
+  backup: async () => { const d = iso(new Date()), json = JSON.stringify({...S, aiPass:''});
+    const files = [new File([json], `plexy-fitness-backup-${d}.json`, {type:'application/json'}), new File([aiText()], `plexy-fit-history-${d}.txt`, {type:'text/plain'})];
+    let shared = false;
+    try { if (navigator.canShare && navigator.canShare({files})){ await navigator.share({files, title:'Plexy Fit backup'}); shared = true; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    if (!shared) download(files[0].name, json, 'application/json');
+    S.lastBackup = Date.now(); save(); render(); },
+  docSave: () => { const v = $('#docUrl').value.trim(); if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)){ toast('That should be the Web app URL ending in /exec'); return; }
+    S.docUrl = v; save(); if (v) docBackup(true).then(() => toast(docErr || 'Sent to your Google Drive')); else { render(); toast('Google Drive backup turned off'); } },
+  docOff: () => { if (!confirm('Stop backing up to Google Drive? Files already in your Drive stay.')) return; S.docUrl = ''; save(); render(); },
+  docNow: async () => { await docBackup(true); toast(docErr || 'Sent to your Google Drive'); },
+  docCopy: async () => { try { await navigator.clipboard.writeText(GS_CODE); toast('Script copied'); } catch(e){ download('plexy-backup.gs.txt', GS_CODE, 'text/plain'); } },
   restore: () => $('#restoreFile').click(),
   csv: () => { if (!S.sessions.length){ toast('No workouts to export yet'); return; } download(`plexy-fitness-sets-${iso(new Date())}.csv`, toCSV(), 'text/csv'); },
   reset: () => { if (confirm('Erase every routine and workout on this device? This cannot be undone. Download a backup first if you want one.')){ localStorage.removeItem(KEY); localStorage.removeItem(AUTH_KEY); location.reload(); } },
@@ -1975,7 +2024,7 @@ $('#restoreFile').addEventListener('change', async e => {
   if (LIB.length && (S.prog || 0) < 11) pastV11();
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  sync();
+  sync(); docBackup();
 })();
 addEventListener('online', () => sync());
 // Home Screen apps stay open in the background on iPhone, so check for a newer version whenever you come back and reload into it.
@@ -1988,7 +2037,7 @@ document.addEventListener('visibilitychange', async () => {
   const h = await freshPage();
   if (h != null && h !== bootHash && !(document.activeElement && document.activeElement.matches('input,textarea'))){ store(); location.reload(); } // everything is already saved, so a reload loses nothing
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else docBackup(); }); // leaving the app sends anything new
 </script>
 </body>
 </html>
