@@ -186,6 +186,8 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 .bwchart .dot{fill:var(--p2);opacity:.45;stroke:var(--panel);stroke-width:2} .bwchart .dot.sel{opacity:1}
 .bwchart .trend{fill:none;stroke:var(--p2);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .bwlg{display:inline-block;margin-right:6px;vertical-align:middle} .bwlg.dot{width:8px;height:8px;border-radius:50%;background:var(--p2);opacity:.45} .bwlg.line{width:16px;height:3px;border-radius:2px;background:var(--p2)}
+.claude-btn{text-decoration:none;border-radius:999px;font-weight:700;font-size:16px} .claude-btn::before{content:"";width:18px;height:18px;margin-right:2px;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.2 7.1L21 12l-6.8 2.9L12 22l-2.2-7.1L3 12l6.8-2.9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.2 7.1L21 12l-6.8 2.9L12 22l-2.2-7.1L3 12l6.8-2.9z'/%3E%3C/svg%3E") center/contain no-repeat}
 .exgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .excard{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .excard .ph:has(img){background:#fff} .excard .ph{position:relative;aspect-ratio:1;background:var(--panel2);display:grid;place-items:center;font-size:40px}
@@ -1560,8 +1562,9 @@ function vProgress(){
   <h2>Export</h2><div class="card"><p class="small muted" style="margin-bottom:10px">A one-page report of your lifts, soccer, body weight and coach recap. Save it, send it, or print it to PDF.</p>
     <div class="row"><button class="grow" data-a="report">Save report</button><button class="grow" data-a="reportPrint">Print / PDF</button></div>
     <button class="full btn-ghost" style="margin-top:8px" data-a="csv">All sets (.csv)</button></div>
-  <h2>Export for AI</h2><div class="card"><p class="small muted" style="margin-bottom:10px">Your whole history in plain text: program, every workout and set, soccer, body weight, progress per lift. Paste it into ChatGPT, Claude or any AI and ask about your training.</p>
-    <button class="full btn-lime" data-a="aiCopy">Copy everything</button>
+  <h2>Export for AI</h2><div class="card"><p class="small muted" style="margin-bottom:10px">Your whole history in plain text: program, every workout and set, soccer, body weight, water, creatine, caffeine and progress per lift. Tap below, then paste it into Claude and ask about your training.</p>
+    <a class="btn-primary nostep claude-btn" href="https://claude.ai/new" target="_blank" rel="noopener" data-claude>Copy &amp; open Claude</a>
+    <button class="full" style="margin-top:8px" data-a="aiCopy">Just copy</button>
     <div class="row" style="margin-top:8px"><button class="grow" data-a="aiFile">Save as .txt</button><button class="grow" data-a="aiPdf">Save as PDF</button></div></div>
   `}
   <p class="note">These are training guidelines from published research, not medical advice. If you're injured or unsure, talk to a doctor or coach.</p>`;
@@ -1656,7 +1659,7 @@ function vSettings(){
   <button class="full" data-a="backup">Download backup (.json)</button>
   <button class="full" style="margin-top:8px" data-a="restore">Restore from backup</button>
   <button class="full" style="margin-top:8px" data-a="csv">Export all sets (.csv)</button>
-  <button class="full" style="margin-top:8px" data-a="aiCopy">Copy full history for AI</button>
+  <div style="margin-top:8px"><a class="btn-primary nostep claude-btn" href="https://claude.ai/new" target="_blank" rel="noopener" data-claude>Copy &amp; open Claude</a></div>
   <button class="full" style="margin-top:8px" data-a="report">Progress report (.html)</button></div>
   <h2>Install on iPhone</h2><div class="card small"><ol class="steps"><li>Open this page in Safari.</li><li>Tap the Share button.</li><li><span>Tap <b>Add to Home Screen</b>, then Add.</span></li><li>Open Plexy Fit from the Home Screen from now on.</li></ol>
   <p class="muted">Installed apps keep their data. In a plain Safari tab, iOS can clear it after about 7 days of not opening it.</p></div>
@@ -2262,6 +2265,11 @@ $('#restoreFile').addEventListener('change', async e => {
   sync(); docBackup(); checkStale();
 })();
 addEventListener('online', () => sync());
+// "Copy & open Claude": copy everything, then let the link open claude.ai/new (the Claude app on iPhone picks that up). The tap itself opens it, so no preventDefault.
+document.addEventListener('click', e => { if (!e.target.closest('[data-claude]')) return;
+  const t = "Here's my full training data from my Plexy Fit app (workouts, sets, body weight, water, creatine, caffeine, program). Use it to answer my questions about my training.\n\n" + aiText();
+  try { navigator.clipboard.writeText(t).catch(() => {}); } catch(err){}
+  toast('Copied. In Claude, press and hold the message box, then Paste.'); }, true);
 (() => { // horizontal swipe on Today = next / previous day (vertical scrolling is left alone)
   let x0 = null, y0 = 0;
   $('#app').addEventListener('touchstart', e => { x0 = tab === 'today' && !S.active && !modal && e.touches.length === 1 && !e.target.closest('input,select,textarea,.regions') ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, {passive:true});
