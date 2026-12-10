@@ -930,14 +930,15 @@ function suggest(prev, min, max, jump){ // double progression
 }
 function plateau(exId){
   const h = history(exId); if (h.length < 2) return null;
-  const [a, b] = h.slice(-2), min = b.it.min || 0;
+  const b = h[h.length - 1], min = b.it.min || 0;
   if (prsFor(b.it, b.s).length) return null; // a PR last time is progress, not a stall
-  // best set short of the rep target twice in a row without the weight going up (a tired last set doesn't count)
-  if (min && a.top.r < min && b.top.r < min && b.top.w <= a.top.w + 1e-6)
-    return `missed ${min} reps on your best set two sessions in a row`;
-  if (h.length >= 5){
-    const best = Math.max(...h.slice(0, -4).map(score)), recent = Math.max(...h.slice(-4).map(score));
-    if (recent <= best + 1e-6) return 'has been flat for 4 sessions';
+  const at = z => z.it.sets.filter(st => work(st) && Math.abs((st.w || 0) - z.top.w) < 1e-6).reduce((n, st) => n + st.r, 0); // total reps at that day's top weight
+  // best set short of the rep target 3 sessions running, with no more weight, reps or sets at that weight than 3 sessions ago
+  if (min && h.length >= 3){ const [x, , z] = h.slice(-3);
+    if (h.slice(-3).every(q => q.top.r < min) && z.top.w <= x.top.w + 1e-6 && z.top.r <= x.top.r && at(z) <= at(x)) return `missed ${min} reps on your best set three sessions in a row`; }
+  if (h.length >= 5){ // e1RM flat for 4 sessions AND no more total reps at your heaviest weight
+    const old = h.slice(0, -4), rec = h.slice(-4), top = Math.max(...h.map(q => q.top.w)), repsAt = a => Math.max(0, ...a.filter(q => Math.abs(q.top.w - top) < 1e-6).map(at));
+    if (Math.max(...rec.map(score)) <= Math.max(...old.map(score)) + 1e-6 && repsAt(rec) <= repsAt(old)) return 'has been flat for 4 sessions';
   }
   return null;
 }
@@ -1025,12 +1026,16 @@ function insights(){
     for (const it of x.items){ if (seen2.has(it.exId)) continue; seen2.add(it.exId); const c = cmp(it, lastFor(it.exId, x.start)); if (c && c.dir > 0) went.push(`${nm(it)} ${c.txt}`); } }
   if (went.length) good.push({k:'good', tag:'Went up', h:`${went.length} lift${went.length === 1 ? '' : 's'} up vs the time before`, t:`${went.slice(0, 8).join(', ')}${went.length > 8 ? `, and ${went.length - 8} more` : ''}.`});
   // the rest
-  const ws = weekSets(), low = Object.keys(ws).length && dow(now) >= 3 ? plannedMuscles().filter(mu => (ws[mu] || 0) < 10).sort((a, b) => (ws[a] || 0) - (ws[b] || 0)).slice(0, 4) : [];
-  if (low.length) rest.push({k:'info', h:'Lowest muscles this week', t:`${low.map(mu => `${cap(mu)} ${r1(ws[mu] || 0)} sets`).join(', ')}. About 10 to 20 hard sets a week per muscle is linked to better growth.`});
+  // sets still planned this week (today counts until something is logged today)
+  const ws = weekSets(), td = dow(now), loggedToday = S.sessions.some(x => x.date === iso(now) && x.kind !== 'soccer'), left = {};
+  S.week.forEach((id, i) => { if (i < td || (i === td && loggedToday)) return; const r = S.routines.find(x => x.id === id); if (r) r.items.forEach(it => { const m = (exInfo(it).primary || [])[0]; if (m) left[m] = (left[m] || 0) + it.sets; }); });
+  const proj = mu => (ws[mu] || 0) + (left[mu] || 0);
+  const low = Object.keys(ws).length ? plannedMuscles().filter(mu => proj(mu) < 10).sort((a, b) => proj(a) - proj(b)).slice(0, 4) : [];
+  if (low.length) rest.push({k:'info', h:'Under 10 sets this week, even with the rest of your plan', t:`${low.map(mu => `${cap(mu)} ~${r1(proj(mu))}${left[mu] ? ` (${r1(ws[mu] || 0)} done, ${left[mu]} still planned)` : ''}`).join(', ')}. About 10 to 20 hard sets a week per muscle is linked to better growth.`});
   S.week.forEach((id, i) => {
     if (S.week[(i + 1) % 7] !== 'soccer') return;
     const r = S.routines.find(x => x.id === id); if (!r) return;
-    const n = r.items.filter(it => (exInfo(it).primary || []).some(m => LEG_MUSCLES.includes(m))).reduce((a, it) => a + it.sets, 0);
+    const n = r.items.filter(it => (exInfo(it).primary || []).some(m => ['quadriceps', 'hamstrings', 'glutes'].includes(m))).reduce((a, it) => a + it.sets, 0);
     if (n) rest.push({k:'info', h:`${DAYS_FULL[i]}: legs before soccer`, t:`${r.name} has ${n} leg sets the day before practice. Keep them light and stop 2 to 3 reps short of failure so your legs are fresh on the field.`});
   });
   const bw = S.bw.filter(b => b.date >= day(-42));
@@ -1155,7 +1160,8 @@ function estMins(r){
   return {m:Math.round(sets * 2.6), from:'guess'};
 }
 function sessTotals(x){ let sets = 0, vol = 0; for (const it of x.items) for (const st of it.sets.filter(work)){ sets++; vol += disp(st.w || 0) * st.r; }
-  return {sets, vol:Math.round(vol), mins:x.end ? Math.round((x.end - x.start) / 60000) : null, rpe:x.rpe || null}; }
+  return {sets, vol:Math.round(vol), mins:realMins(x), rpe:x.rpe || null}; }
+const realMins = x => { const m = x.end ? Math.round((x.end - x.start) / 60000) : null; return m && m <= 180 ? m : null; }; // over 3 h = Finish tapped late
 function compareHTML(a, b){ // a = older, b = newer
   const ta = sessTotals(a), tb = sessTotals(b), d = (x, y, suf = '') => x == null || y == null || x === y ? '' : `<span class="${y > x ? 'up' : 'down'}"> ${y > x ? '▲' : '▼'}${Math.abs(y - x).toLocaleString()}${suf}</span>`;
   const ids = [...new Set([...b.items, ...a.items].map(it => it.exId))];
@@ -1598,7 +1604,7 @@ function drawModal(){
         <div class="muted small">${done.map(fmtSet).join(', ')}</div></div>${arrow(cmp(it, lastFor(it.exId, s.start)))}</div>`;
     }).join('');
     if (modal.edit) s.items.forEach(it => { const wk = it.sets.filter(work); sets += wk.length; wk.forEach(x => vol += disp(x.w || 0) * x.r); });
-    const mins = s.end ? Math.round((s.end - s.start) / 60000) : null;
+    const mins = realMins(s);
     const ups = s.items.filter(it => (cmp(it, lastFor(it.exId, s.start)) || {}).dir > 0).length;
     h = head(modal.fresh ? 'Workout done' : esc(s.name)) + `<p class="muted">${modal.fresh ? esc(s.name) + ' · ' : ''}${esc(niceDate(s.date))}${esc(planNote(s))}${mins ? ` · ${mins} min` : ''}</p>
       ${modal.edit ? `<label class="f">Date you did it</label><input type="date" data-in="sDate" data-id="${s.id}" value="${s.date}" max="${iso(new Date())}">` : ''}
