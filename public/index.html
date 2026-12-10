@@ -225,7 +225,9 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font
 nav{position:fixed;left:14px;right:14px;bottom:calc(10px + var(--safe-b));max-width:532px;margin:0 auto;background:var(--nav-bg);
   -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:1px solid var(--line);border-radius:28px;
   display:grid;grid-template-columns:1fr 1fr 70px 1fr 1fr;padding:6px;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.3)}
-nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--muted);
+#navPill{position:absolute;left:0;top:6px;bottom:6px;border-radius:20px;background:var(--p-soft);opacity:0;pointer-events:none;
+  transition:transform .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1),opacity .2s}
+nav button{position:relative;z-index:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--muted);
   padding:6px 0;border-radius:20px;min-height:0}
 nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--ink)}
@@ -246,10 +248,15 @@ nav .add.live{animation:pulse 2s ease-in-out infinite}
 #rest.ding{background:var(--grad);border-color:transparent}
 #rest.ding button{background:rgba(255,255,255,.18)}
 /* bottom sheet */
-#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:flex;align-items:flex-end;justify-content:center;animation:fadein .2s}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:flex;align-items:flex-end;justify-content:center;animation:fadein .25s ease}
+#app{view-transition-name:app}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-old(app){display:none}
+::view-transition-new(app){animation:vtin .28s cubic-bezier(.2,.8,.2,1) both}
+@keyframes vtin{from{opacity:.4;transform:translateY(8px)}}
 @keyframes fadein{from{opacity:0}}
 .sheet{background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:30px 30px 0 0;width:100%;max-width:560px;max-height:92vh;overflow-y:auto;
-  padding:12px 16px calc(20px + var(--safe-b));animation:sheetup .28s cubic-bezier(.2,.8,.2,1) both}
+  padding:12px 16px calc(20px + var(--safe-b));animation:sheetup .4s cubic-bezier(.32,.72,0,1) both;will-change:transform}
 .sheet::before{content:"";display:block;width:40px;height:5px;border-radius:9px;background:var(--line2);margin:0 auto 6px}
 @keyframes sheetup{from{transform:translateY(105%)}to{transform:none}}
 .sheet-head{display:flex;align-items:center;gap:10px;padding:8px 0 12px;position:sticky;top:-12px;background:var(--panel);z-index:2}
@@ -285,6 +292,8 @@ main.anim .weeks div{animation:growY .3s cubic-bezier(.2,.8,.2,1) both}
 .seg{display:flex;background:var(--panel2);border-radius:999px;padding:3px;border:1px solid var(--line)}
 .seg button{flex:1;border:0;background:none;min-height:38px;padding:6px 11px;font-size:14px;font-weight:600;color:var(--muted)}
 .seg button.on{background:var(--ink);color:var(--bg)}
+.pseg{position:relative} .pseg button{position:relative;z-index:1;transition:color .25s} .pseg button.on{background:none}
+.seg-ind{position:absolute;left:0;top:3px;bottom:3px;border-radius:999px;background:var(--ink);opacity:0;transition:transform .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1)}
 .chev{color:var(--muted);font-size:20px;line-height:1;margin-left:2px}
 .sq svg{width:21px;height:21px} .excard .ph svg{width:44px;height:44px}
 .sq{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:19px;flex:none;color:var(--c,#888);background:color-mix(in srgb,var(--c,#888) 20%,var(--panel2))}
@@ -375,7 +384,7 @@ textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px var(--p-soft)}
   <div class="bar" id="restBar"></div>
 </div>
 
-<nav id="nav">
+<nav id="nav"><span id="navPill" aria-hidden="true"></span>
   <button data-a="tab" data-t="today"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Today</button>
   <button data-a="tab" data-t="week"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Week</button>
   <button class="add" id="fab" data-a="fab" aria-label="Start workout"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -1053,6 +1062,22 @@ function insights(){
 }
 
 /* ---------- rendering ---------- */
+// Change screens with the browser's view transition (smooth, never dark); older phones use the CSS fade in render().
+function swap(fn){
+  if (!document.startViewTransition || reduceMotion.matches){ fn(); return; }
+  swap.on = true; const vt = document.startViewTransition(() => { fn(); });
+  vt.ready.catch(() => {}); vt.updateCallbackDone.catch(() => {}); // a quick second tap skips the first transition; that's fine
+  vt.finished.finally(() => { swap.on = false; });
+}
+// Sliding pills: the bottom bar and the Progress switch glide to the active item.
+function placePill(pill, el, from){
+  if (!pill) return;
+  if (!el){ pill.style.opacity = 0; return; }
+  const set = r => { pill.style.width = r.w + 'px'; pill.style.transform = `translateX(${r.x}px)`; };
+  const to = {x:el.offsetLeft, w:el.offsetWidth};
+  if (from && !reduceMotion.matches){ pill.style.transition = 'none'; set(from); void pill.offsetWidth; pill.style.transition = ''; }
+  set(to); pill.style.opacity = 1; return to;
+}
 function render(){
   document.querySelectorAll('[data-a=tab]').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   document.documentElement.dataset.theme = S.theme || 'dark';
@@ -1064,12 +1089,15 @@ function render(){
   const app = $('#app'), key = tab + (S.active ? 'w' : '') + (tab === 'progress' ? pSeg : tab === 'today' ? `${selWk}.${selDay}` : '');
   if (render.key === key) app.classList.remove('anim');
   app.innerHTML = (tab === 'today' && S.active) ? vWorkout() : v();
-  if (render.key !== key){ app.classList.remove('anim'); void app.offsetWidth; app.classList.add('anim'); render.key = key; countUps(app);
+  if (render.key !== key && swap.on){ render.key = key; countUps(app); }
+  if (render.key !== key && !swap.on){ app.classList.remove('anim'); void app.offsetWidth; app.classList.add('anim'); render.key = key; countUps(app);
     clearTimeout(render.t); render.t = setTimeout(() => app.classList.remove('anim'), 320); } // play once: later redraws (sync, typing) must not restart the fade
   else app.querySelectorAll('[data-count]').forEach(el => { el.textContent = (el.dataset.fmt === 'k' ? (+el.dataset.count).toLocaleString() : el.dataset.count) + (el.dataset.suf || ''); });
   const streak = consistency().streak;
   $('#hdrTxt').textContent = S.active ? 'In progress' : streak ? `${streak}-week streak` : new Date().toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
   if (tab === 'library') renderLibList();
+  render.nav = placePill($('#navPill'), document.querySelector('nav [data-a=tab].on'), render.nav);
+  if (tab === 'progress') render.seg = placePill($('.pseg .seg-ind'), $('.pseg button.on'), render.seg);
   keepAwake();
 }
 
@@ -1334,7 +1362,7 @@ function vProgress(){
   const wkLabel = d0 => { const m0 = iso(monday(new Date())); return d0 === m0 ? 'This week' : d0 === iso(addDays(monday(new Date()), -7)) ? 'Last week' : 'Week of ' + new Date(d0 + 'T12:00').toLocaleDateString(undefined, {month:'short', day:'numeric'}); };
   const groups = []; for (const x of [...S.sessions].reverse().slice(0, 60)){ const k = iso(monday(new Date(x.date + 'T12:00'))); if (!groups.length || groups[groups.length - 1].k !== k) groups.push({k, list:[]}); groups[groups.length - 1].list.push(x); }
   return `<div class="eyebrow">What changed</div><h1>Your <em>progress</em></h1><p class="lede">How your training is going, lift by lift.</p>
-  <div class="seg pseg">${[['overview', 'Overview'], ['lifts', 'Lifts'], ['history', 'History']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
+  <div class="seg pseg"><span class="seg-ind" aria-hidden="true"></span>${[['overview', 'Overview'], ['lifts', 'Lifts'], ['history', 'History']].map(([k, l]) => `<button class="${pSeg === k ? 'on' : ''}" data-a="pSeg" data-s="${k}">${l}</button>`).join('')}</div>
   ${pSeg === 'overview' ? `
   ${tw || lw ? `<div style="margin-top:18px">${tw ? recapCard(tw, 'This week so far') : ''}${lw ? recapCard(lw, 'Last week') : ''}</div>` : ''}
   ${S.aiNotes.week ? `<div class="card insight ai-card"><span class="tag">Coach recap ✨</span><div>${fmtAnswer(S.aiNotes.week.text)}</div></div>` : ''}
@@ -1795,8 +1823,8 @@ function toast(t, undo){
 }
 const curRoutine = () => S.routines.find(x => x.id === modal.id);
 const A = {
-  tab: d => { tab = d.t; if (d.t === 'today'){ selDay = null; selWk = 0; } render(); scrollTo(0, 0); },
-  pickDay: d => { const i = d.i === '' ? null : +d.i; if (i === null) selWk = 0; selDay = selWk === 0 && i === dow(new Date()) ? null : i; if (tab !== 'today') tab = 'today'; render(); buzz(); },
+  tab: d => { if (tab === d.t && !(d.t === 'today' && (selDay != null || selWk))){ scrollTo({top:0, behavior:'smooth'}); return; } swap(() => { tab = d.t; if (d.t === 'today'){ selDay = null; selWk = 0; } render(); scrollTo(0, 0); }); },
+  pickDay: d => { const i = d.i === '' ? null : +d.i; if (i === null) selWk = 0; selDay = selWk === 0 && i === dow(new Date()) ? null : i; swap(() => { if (tab !== 'today') tab = 'today'; render(); }); buzz(); },
   close: () => { if (modal && modal.back && modal.t !== 'pick') openModal(modal.back); else if (modal && modal.t === 'pick' && modal.back) openModal(modal.back); else closeModal(); },
   fab: () => {
     if (S.active){ tab = 'today'; if (modal) closeModal(); else render(); scrollTo(0, 0); return; }
@@ -1907,7 +1935,7 @@ const A = {
   demo: d => openModal({t:'demo', id:d.id, name:d.name, back: modal && modal.t !== 'demo' ? modal : null}),
   flip: () => { if (flipIv){ clearInterval(flipIv); flipIv = null; } else drawModal(); },
   summary: d => openModal({t:'summary', id:d.id, back: modal && modal.t === 'day' ? modal : null}),
-  pSeg: d => { pSeg = d.s; render(); scrollTo(0, 0); },
+  pSeg: d => { if (pSeg === d.s) return; swap(() => { pSeg = d.s; render(); scrollTo(0, 0); }); },
   libR: d => { libR = d.r; render(); },
   fav: (d, t) => { const f = S.fav || (S.fav = []), i = f.indexOf(d.id); if (i < 0) f.push(d.id); else f.splice(i, 1); save(); buzz();
     if (libR === 'saved'){ renderLibList(); return; }
@@ -1916,7 +1944,7 @@ const A = {
   compare: d => { const x = S.sessions.find(z => z.id === d.id) || S.sessions.filter(z => z.kind !== 'soccer' && z.routineId === d.rid).pop(); if (!x) return;
     const l = sameWorkouts(x), i = l.findIndex(z => z.id === x.id), o = l[i > 0 ? i - 1 : i + 1]; if (!o) { toast('Log this workout twice to compare.'); return; }
     openModal({t:'compare', rid:x.routineId, name:x.name, a:o.id, b:x.id, back: modal && modal.t === 'summary' ? modal : null}); },
-  wk: d => { selWk = Math.max(-12, Math.min(8, selWk + +d.d)); selDay = selWk === 0 && (selDay ?? dow(new Date())) === dow(new Date()) ? null : selDay ?? dow(new Date()); render(); buzz(); },
+  wk: d => { selWk = Math.max(-12, Math.min(8, selWk + +d.d)); selDay = selWk === 0 && (selDay ?? dow(new Date())) === dow(new Date()) ? null : selDay ?? dow(new Date()); swap(render); buzz(); },
   preview: d => openModal({t:'preview', r:d.r, p:d.p}),
   weights: () => openModal({t:'weights'}),
   wstep: d => { const it = S.routines.flatMap(r => r.items).find(x => x.exId === d.id), cur = target(it).w;
@@ -2055,6 +2083,14 @@ $('#restoreFile').addEventListener('change', async e => {
   sync(); docBackup(); checkStale();
 })();
 addEventListener('online', () => sync());
+(() => { // drag a sheet down from the top to close it, like iPhone sheets
+  const sh = $('#sheet'); let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', e => { if (sh.scrollTop > 0 || e.touches.length > 1) return; y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, {passive:true});
+  sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); if (dy) sh.style.transform = `translateY(${dy}px)`; }, {passive:true});
+  sh.addEventListener('touchend', () => { if (y0 == null) return; y0 = null; sh.style.transition = 'transform .3s cubic-bezier(.32,.72,0,1)';
+    if (dy > 110){ sh.style.transform = 'translateY(100%)'; setTimeout(() => { sh.style.transition = sh.style.transform = ''; A.close(); }, 220); }
+    else sh.style.transform = ''; });
+})();
 // Home Screen apps stay open in the background on iPhone, so check for a newer version whenever you come back and reload into it.
 const pageHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; };
 let bootHash = null;
