@@ -33,6 +33,7 @@
 html{touch-action:manipulation}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--sans);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
 body{min-height:100vh}
+body::after{content:"";position:fixed;top:0;left:0;right:0;height:var(--safe-t);background:var(--bg);z-index:60} /* keep content from showing behind the iPhone clock/battery */
 body::before{content:"";position:fixed;left:50%;top:-180px;width:640px;height:420px;transform:translateX(-50%);
   background:radial-gradient(closest-side,rgba(139,92,246,.22),transparent);pointer-events:none;z-index:-1}
 :root[data-theme="light"] body::before{opacity:.6}
@@ -1977,6 +1978,16 @@ $('#restoreFile').addEventListener('change', async e => {
   sync();
 })();
 addEventListener('online', () => sync());
+// Home Screen apps stay open in the background on iPhone, so check for a newer version whenever you come back and reload into it.
+const pageHash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; };
+let bootHash = null;
+const freshPage = () => location.protocol.startsWith('http') ? fetch(location.pathname, {cache:'no-store'}).then(r => r.ok ? r.text() : null).then(t => t && pageHash(t)).catch(() => null) : Promise.resolve(null);
+freshPage().then(h => { bootHash = h; });
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || bootHash == null) return;
+  const h = await freshPage();
+  if (h != null && h !== bootHash && !(document.activeElement && document.activeElement.matches('input,textarea'))){ store(); location.reload(); } // everything is already saved, so a reload loses nothing
+});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
 </script>
 </body>
