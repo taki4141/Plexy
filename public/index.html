@@ -108,7 +108,10 @@ input:focus,select:focus{border-color:var(--p);box-shadow:0 0 0 3px var(--p-soft
 input::placeholder{color:var(--muted);opacity:.7}
 label.f{display:block;font-size:12px;color:var(--muted);margin:14px 4px 6px;font-weight:600}
 /* week dots */
-.dots{display:flex;gap:3px;margin:16px -4px 14px}
+.dots{display:flex;gap:3px;margin:16px -4px 14px;position:relative}
+.dots .dot{position:relative;z-index:1} .dots .dot.sel{background:none;border-color:transparent}
+.dot-ind{position:absolute;left:0;top:0;bottom:0;border-radius:14px;background:var(--p-soft);border:1px solid rgba(139,92,246,.45);opacity:0;pointer-events:none;
+  transition:transform .45s cubic-bezier(.34,1.56,.64,1),width .45s cubic-bezier(.34,1.56,.64,1),opacity .2s} /* small spring overshoot */
 .wknav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 6px}
 .wknav div{text-align:center;display:flex;flex-direction:column;line-height:1.2} .wknav span{font-size:12px;color:var(--muted)}
 .wknav .btn-icon{font-size:22px;width:44px;height:44px} .wknav .btn-icon:disabled{opacity:.3}
@@ -268,6 +271,18 @@ nav .add.live{animation:pulse 2s ease-in-out infinite}
 #app{view-transition-name:app}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
 ::view-transition-old(app){display:none}
+::view-transition-group(app){animation:none}
+/* weeks/days page like iOS: old and new sit side by side and move together, so nothing overlaps or goes dark */
+html[data-nav=fwd]::view-transition-old(app),html[data-nav=back]::view-transition-old(app){display:block;animation:.4s cubic-bezier(.32,.72,0,1) both vt-out-l}
+html[data-nav=back]::view-transition-old(app){animation-name:vt-out-r}
+html[data-nav=fwd]::view-transition-new(app){animation:.4s cubic-bezier(.32,.72,0,1) both vt-in-r}
+html[data-nav=back]::view-transition-new(app){animation:.4s cubic-bezier(.32,.72,0,1) both vt-in-l}
+html[data-nav=day]::view-transition-new(app){animation:.24s ease both vt-soft}
+@keyframes vt-out-l{to{transform:translateX(calc(-100% - 16px))}} @keyframes vt-out-r{to{transform:translateX(calc(100% + 16px))}}
+@keyframes vt-in-r{from{transform:translateX(calc(100% + 16px))}} @keyframes vt-in-l{from{transform:translateX(calc(-100% - 16px))}} @keyframes vt-soft{from{opacity:.55}}
+@keyframes fb-in-r{from{opacity:.35;transform:translateX(36px)}} @keyframes fb-in-l{from{opacity:.35;transform:translateX(-36px)}}
+main.anim.fwd > *{animation-name:fb-in-r} main.anim.back > *{animation-name:fb-in-l}
+#app img:not(.ld),#sheet img:not(.ld){opacity:0} #app img,#sheet img{transition:opacity .35s ease}
 ::view-transition-new(app){animation:vtin .28s cubic-bezier(.2,.8,.2,1) both}
 @keyframes vtin{from{opacity:.4;transform:translateY(8px)}}
 @keyframes fadein{from{opacity:0}}
@@ -1082,11 +1097,12 @@ function insights(){
 
 /* ---------- rendering ---------- */
 // Change screens with the browser's view transition (smooth, never dark); older phones use the CSS fade in render().
+const navDir = d => { document.documentElement.dataset.nav = d || ''; };
 function swap(fn){
-  if (!document.startViewTransition || reduceMotion.matches){ fn(); return; }
+  if (!document.startViewTransition || reduceMotion.matches){ fn(); navDir(''); return; }
   swap.on = true; const vt = document.startViewTransition(() => { fn(); });
   vt.ready.catch(() => {}); vt.updateCallbackDone.catch(() => {}); // a quick second tap skips the first transition; that's fine
-  vt.finished.finally(() => { swap.on = false; });
+  vt.finished.finally(() => { swap.on = false; navDir(''); });
 }
 // Sliding pills: the bottom bar and the Progress switch glide to the active item.
 function placePill(pill, el, from){
@@ -1109,13 +1125,14 @@ function render(){
   if (render.key === key) app.classList.remove('anim');
   app.innerHTML = (tab === 'today' && S.active) ? vWorkout() : v();
   if (render.key !== key && swap.on){ render.key = key; countUps(app); }
-  if (render.key !== key && !swap.on){ app.classList.remove('anim'); void app.offsetWidth; app.classList.add('anim'); render.key = key; countUps(app);
-    clearTimeout(render.t); render.t = setTimeout(() => app.classList.remove('anim'), 320); } // play once: later redraws (sync, typing) must not restart the fade
+  if (render.key !== key && !swap.on){ app.classList.remove('anim', 'fwd', 'back'); void app.offsetWidth; app.classList.add('anim'); const nd = document.documentElement.dataset.nav; if (nd === 'fwd' || nd === 'back') app.classList.add(nd); render.key = key; countUps(app);
+    clearTimeout(render.t); render.t = setTimeout(() => app.classList.remove('anim', 'fwd', 'back'), 360); } // play once: later redraws (sync, typing) must not restart the fade
   else app.querySelectorAll('[data-count]').forEach(el => { el.textContent = (el.dataset.fmt === 'k' ? (+el.dataset.count).toLocaleString() : el.dataset.count) + (el.dataset.suf || ''); });
   const streak = consistency().streak;
   $('#hdrTxt').textContent = S.active ? 'In progress' : streak ? `${streak}-week streak` : new Date().toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
   if (tab === 'library') renderLibList();
   render.nav = placePill($('#navPill'), document.querySelector('nav [data-a=tab].on'), render.nav);
+  { const wkNow = tab === 'today' && !S.active ? selWk : null; render.dot = placePill($('.dots .dot-ind'), $('.dots .dot.sel'), wkNow !== null && wkNow === render.dotWk ? render.dot : null); render.dotWk = wkNow; }
   if (tab === 'progress') render.seg = placePill($('.pseg .seg-ind'), $('.pseg button.on'), render.seg);
   keepAwake();
 }
@@ -1133,7 +1150,7 @@ function weekDots(sel, wk = 0){
   return `<div class="wknav"><button class="btn-icon btn-ghost" data-a="wk" data-d="-1" aria-label="Previous week" ${wk <= -12 ? 'disabled' : ''}>‹</button>
     <div><b>${label}</b><span>${f(m0)} – ${f(end)}</span></div>
     <button class="btn-icon btn-ghost" data-a="wk" data-d="1" aria-label="Next week" ${wk >= 8 ? 'disabled' : ''}>›</button></div>
-  <div class="dots">${DAYS.map((d, i) => {
+  <div class="dots"><span class="dot-ind" aria-hidden="true"></span>${DAYS.map((d, i) => {
     const x = pm[i], w = S.week[i], moved = x && sDow(x) !== i, missed = w && !x && (wk < 0 || i < today);
     const lbl = moved ? '✓ ' + DAYS[sDow(x)] : w === 'soccer' ? '⚽' : w ? (S.routines.find(r => r.id === w) || {name:''}).name.split(' ')[0] : 'Rest';
     return `<button class="dot ${w ? 'plan' : ''} ${w === 'soccer' ? 'soccer' : ''} ${x ? 'done' : ''} ${missed ? 'missed' : ''} ${i === today ? 'today' : ''} ${i === sel ? 'sel' : ''}" data-a="pickDay" data-i="${i}" aria-label="${DAYS_FULL[i]}${x ? ', done' + (moved ? ' on ' + DAYS_FULL[sDow(x)] : '') : missed ? ', not done' : ''}"><i></i>${d}<small>${esc(lbl)}</small></button>`;
@@ -1911,7 +1928,7 @@ function toast(t, undo){
 const curRoutine = () => S.routines.find(x => x.id === modal.id);
 const A = {
   tab: d => { if (tab === d.t && !(d.t === 'today' && (selDay != null || selWk))){ scrollTo({top:0, behavior:'smooth'}); return; } swap(() => { tab = d.t; if (d.t === 'today'){ selDay = null; selWk = 0; } render(); scrollTo(0, 0); }); },
-  pickDay: d => { const i = d.i === '' ? null : +d.i; if (i === null) selWk = 0; selDay = selWk === 0 && i === dow(new Date()) ? null : i; swap(() => { if (tab !== 'today') tab = 'today'; render(); }); buzz(); },
+  pickDay: d => { const i = d.i === '' ? null : +d.i; navDir(i === null && selWk ? (selWk > 0 ? 'back' : 'fwd') : 'day'); /* Back to today slides; a day in the same week fades softly */ if (i === null) selWk = 0; selDay = selWk === 0 && i === dow(new Date()) ? null : i; swap(() => { if (tab !== 'today') tab = 'today'; render(); }); buzz(); },
   close: () => { if (modal && modal.back && modal.t !== 'pick') openModal(modal.back); else if (modal && modal.t === 'pick' && modal.back) openModal(modal.back); else closeModal(); },
   fab: () => {
     if (S.active){ tab = 'today'; if (modal) closeModal(); else render(); scrollTo(0, 0); return; }
@@ -2031,7 +2048,7 @@ const A = {
   compare: d => { const x = S.sessions.find(z => z.id === d.id) || S.sessions.filter(z => z.kind !== 'soccer' && z.routineId === d.rid).pop(); if (!x) return;
     const l = sameWorkouts(x), i = l.findIndex(z => z.id === x.id), o = l[i > 0 ? i - 1 : i + 1]; if (!o) { toast('Log this workout twice to compare.'); return; }
     openModal({t:'compare', rid:x.routineId, name:x.name, a:o.id, b:x.id, back: modal && modal.t === 'summary' ? modal : null}); },
-  wk: d => { selWk = Math.max(-12, Math.min(8, selWk + +d.d)); selDay = selWk === 0 && (selDay ?? dow(new Date())) === dow(new Date()) ? null : selDay ?? dow(new Date()); swap(render); buzz(); },
+  wk: d => { const nw = Math.max(-12, Math.min(8, selWk + +d.d)); if (nw === selWk) return; navDir(+d.d > 0 ? 'fwd' : 'back'); selWk = nw; selDay = selWk === 0 && (selDay ?? dow(new Date())) === dow(new Date()) ? null : selDay ?? dow(new Date()); swap(render); buzz(); },
   preview: d => openModal({t:'preview', r:d.r, p:d.p}),
   weights: () => openModal({t:'weights'}),
   wstep: d => { const it = S.routines.flatMap(r => r.items).find(x => x.exId === d.id), cur = target(it).w;
@@ -2058,6 +2075,9 @@ const A = {
   inChip: d => { addIntake(d.k, +d.v); closeModal(); toast(`Added ${d.v} ${({w:'oz', c:'g', f:'mg'}[d.k])}`); },
   inCustom: d => { const v = num($({w:'#inW', c:'#inC', f:'#inF'}[d.k]).value); if (!(v > 0)){ toast('Enter an amount'); return; } addIntake(d.k, v); closeModal(); toast(`Added ${r1(v)} ${({w:'oz', c:'g', f:'mg'}[d.k])}`); },
   wDay: d => { wSel = d.d; render(); },
+  shiftDay: d => { // swipe on Today: next/previous day, rolling into the next/previous week
+    let day = (selDay ?? dow(new Date())) + +d.n, wk = selWk; if (day > 6){ day = 0; wk++; } if (day < 0){ day = 6; wk--; } if (wk < -12 || wk > 8) return;
+    navDir(+d.n > 0 ? 'fwd' : 'back'); swap(() => { selWk = wk; selDay = wk === 0 && day === dow(new Date()) ? null : day; render(); }); buzz(); },
   allIns: () => { allIns = !allIns; render(); },
   calDay: d => { const ss = S.sessions.filter(x => x.date === d.d); if (ss.length === 1) openModal({t:'summary', id:ss[0].id}); else if (ss.length) openModal({t:'day', date:d.d}); },
   delSession: d => { const i = S.sessions.findIndex(s => s.id === d.id); if (i < 0) return; const [gone] = S.sessions.splice(i, 1); S.deleted = [...(S.deleted || []), gone.id]; save(); closeModal();
@@ -2171,6 +2191,13 @@ $('#restoreFile').addEventListener('change', async e => {
   sync(); docBackup(); checkStale();
 })();
 addEventListener('online', () => sync());
+(() => { // horizontal swipe on Today = next / previous day (vertical scrolling is left alone)
+  let x0 = null, y0 = 0;
+  $('#app').addEventListener('touchstart', e => { x0 = tab === 'today' && !S.active && !modal && e.touches.length === 1 && !e.target.closest('input,select,textarea,.regions') ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, {passive:true});
+  $('#app').addEventListener('touchend', e => { if (x0 == null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.6 * Math.abs(dy)) A.shiftDay({n: dx < 0 ? 1 : -1}); }, {passive:true});
+})();
+document.addEventListener('load', e => { if (e.target.tagName === 'IMG') e.target.classList.add('ld'); }, true); // photos fade in instead of popping
 (() => { // drag a sheet down from the top to close it, like iPhone sheets
   const sh = $('#sheet'); let y0 = null, dy = 0;
   sh.addEventListener('touchstart', e => { if (sh.scrollTop > 0 || e.touches.length > 1) return; y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, {passive:true});
