@@ -460,7 +460,7 @@ const PROGRAM = [
   ['Push', [
     ['Incline DB press', 'Incline Dumbbell Press', 3, 8, 10, 25],
     ['DB bench', 'Dumbbell Bench Press', 4, 8, 10, 25],
-    ['Chest flys', 'Dumbbell Flyes', 3, 12, 15, 65, 'Machine, 65 lb. Add 5 lb once every set hits 15.', true],
+    ['Chest fly', 'Butterfly', 3, 12, 15, 65, 'Machine, 65 lb. Add 5 lb once every set hits 15.', true],
     ['Shoulder press (machine)', 'Machine Shoulder (Military) Press', 3, 8, 10, 30, 'Pin 25 + dial 5'],
     ['Lateral raise', 'Side Lateral Raise', 4, 12, 15, 10],
     ['Overhead triceps extension', 'Standing Dumbbell Triceps Extension', 3, 10, 12, 25],
@@ -812,12 +812,26 @@ function seedProgram(){
   }
   S.week = PROGRAM_WEEK.map(n => n === 'soccer' ? 'soccer' : n ? ids[n] : null);
   S.rest = 180;
-  S.prog = 11; save(); // a new install skips v11: your pre-app workouts arrive from your account when you sign in
+  S.prog = 12; save(); // a new install skips v11-12: your pre-app workouts arrive from your account when you sign in
 }
 function progItem([alias, lib, sets, min, max, lb, note, jump, own]){
   const x = findEx(lib);
   return {exId: x ? x.id : 'n_' + alias, alias, name: alias, primary: x ? x.primary : [], sets, min, max,
     w: lb == null ? null : lb / LB, note: note || '', jump: !!jump, own: !!own};
+}
+// v12: Monday's "Chest flys" and Wednesday's "Chest fly" are the same machine, so they become one exercise with one history:
+// whatever you lift on either day sets the next weight on both. Past workouts are kept, just relinked.
+function mergeFlys(){
+  const wed = S.routines.flatMap(r => r.items).find(it => it.alias === 'Chest fly'), mon = S.routines.flatMap(r => r.items).find(it => it.alias === 'Chest flys' || (it.alias === 'Chest fly' && wed && it.exId !== wed.exId));
+  if (wed && mon && mon.exId !== wed.exId){
+    const from = mon.exId, to = wed.exId, fix = it => { if (it.exId === from){ it.exId = to; it.primary = wed.primary; } if (it.alias === 'Chest flys') it.alias = it.name = 'Chest fly'; };
+    S.routines.forEach(r => r.items.forEach(fix)); S.sessions.forEach(x => x.items.forEach(fix)); if (S.active) S.active.items.forEach(fix);
+    if (S.notes[from] && !S.notes[to]) S.notes[to] = S.notes[from]; delete S.notes[from];
+    const w = S.wset || {}; if (w[from] && (!w[to] || w[from].t > w[to].t)) w[to] = w[from]; delete w[from];
+    S.fav = [...new Set((S.fav || []).map(id => id === from ? to : id))];
+    S.sessions.sort((a, b) => a.start - b.start);
+  }
+  S.prog = 12; save();
 }
 // v11: two sessions from before the app (Nov 10 and Nov 13) + a Nov 6 body weight. Fixed ids so sync never duplicates them; skipped if you deleted them.
 const PAST = [
@@ -856,9 +870,9 @@ function fridayV10(){
 }
 // v9: Monday starts with incline; chest flys 3 sets on the machine at 65 lb; overhead extension before pushdown on Mon and Wed
 function monWedV9(){
-  const follow = rn => { const r = S.routines.find(x => x.name === rn); if (!r) return null; const plan = PROGRAM.find(p => p[0] === rn)[1].map(t => t[0]), at = a => plan.indexOf(a);
+  const follow = rn => { const r = S.routines.find(x => x.name === rn); if (!r) return null; const plan = PROGRAM.find(p => p[0] === rn)[1].map(t => t[0]), at = a => plan.indexOf(a === 'Chest flys' ? 'Chest fly' : a);
     r.items = r.items.map((it, k) => [it, at(it.alias) < 0 ? 1e3 + k : at(it.alias)]).sort((a, b) => a[1] - b[1]).map(x => x[0]); return r; };
-  const push = follow('Push'), fly = push && push.items.find(it => it.alias === 'Chest flys');
+  const push = follow('Push'), fly = push && push.items.find(it => it.alias === 'Chest flys' || it.alias === 'Chest fly');
   if (fly) Object.assign(fly, {sets:3, note:'Machine, 65 lb. Add 5 lb once every set hits 15.', w:65 / LB, wn:{kg:65 / LB, t:Date.now()}});
   follow('Upper Weak Points');
   S.prog = 9; save();
@@ -915,7 +929,7 @@ function addWeakPoints(){
 function migrateProgram(){
   const tup = (r, a) => PROGRAM.find(p => p[0] === r)[1].find(t => t[0] === a);
   const push = S.routines.find(r => r.name === 'Push'), i = push ? push.items.findIndex(it => it.alias === 'Incline DB press') : -1;
-  if (i >= 0 && !push.items.some(it => it.alias === 'Chest flys')) push.items.splice(i + 1, 0, progItem(tup('Push', 'Chest flys')));
+  if (i >= 0 && !push.items.some(it => /^Chest fly/.test(it.alias || ''))) push.items.splice(i + 1, 0, progItem(tup('Push', 'Chest fly')));
   const fb = S.routines.find(r => r.name === 'Full body'), it = fb && fb.items.find(x => x.alias === 'Incline DB press');
   if (it){ const t = progItem(tup('Upper body', 'Incline DB press')); Object.assign(it, {sets:t.sets, min:t.min, max:t.max, w:t.w, note:t.note, jump:true}); }
   S.prog = 3; save();
@@ -2287,6 +2301,7 @@ $('#restoreFile').addEventListener('change', async e => {
   if ((S.prog || 0) < 2 && LIB.length) seedProgram();
   else if (LIB.length){ if (S.prog < 3) migrateProgram(); if (S.prog < 4) addWeakPoints(); if (S.prog < 5) addStraightArm(); if (S.prog < 6) renamePecDeck(); if (S.prog < 7) restThree(); if (S.prog < 8) legsV8(); if (S.prog < 9) monWedV9(); if (S.prog < 10) fridayV10(); }
   if (LIB.length && (S.prog || 0) < 11) pastV11();
+  if (LIB.length && (S.prog || 0) < 12) mergeFlys();
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   sync(); docBackup(); checkStale();
